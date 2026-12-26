@@ -19,8 +19,7 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const DEFAULT = pluginPolicy();
 const PLUGIN = readJson(path.join(REPO, ".claude-plugin/plugin.json"));
 const HEX16 = /^[0-9a-f]{16}$/;
-// chrome is the effective setting: on unless the run stored --chrome false.
-const NO_FLAGS = { providerMode: "claude", chain: "openspec", archive: false, chrome: true, "score.minRigor": null, "agents.restricted": false, "advisor.enabled": false };
+const NO_FLAGS = { providerMode: "claude", chain: "openspec", archive: false, "score.minRigor": null, "agents.restricted": false, "advisor.enabled": false };
 
 after(cleanupAll);
 
@@ -174,7 +173,7 @@ test("1.6 the expected set comes from the policy of the project that runs compar
 
 test("1.6 provenance never changes comparable, reasons, dropPercent or the verdict", () => {
   const rec = freshRecord();
-  const other = changed(rec, { plugin: "9.9.9", sections: { steps: "3".repeat(16) }, flags: { chrome: false }, drift: ["limits"] });
+  const other = changed(rec, { plugin: "9.9.9", sections: { steps: "3".repeat(16) }, flags: { archive: true }, drift: ["limits"] });
   const target = { compare: { targetDropPercent: 30 } };
   const cases = [
     [{ policy: target }, { totals: [1000] }],

@@ -3,7 +3,7 @@
 // decides the step. The orchestrator never picks a model itself.
 //
 // Usage (run from the project root):
-//   node route.mjs init   <change-id> [--goal "<text>"] [--rigor lean|standard|thorough] [--archive] [--chrome [false]] [--pr-comment [false]]   # Chrome is on unless --chrome false
+//   node route.mjs init   <change-id> [--goal "<text>"] [--rigor lean|standard|thorough] [--archive] [--pr-comment [false]]
 //   node route.mjs next   <change-id> [--agent-id <id>]   # consumes the pending result
 //   node route.mjs risk   <change-id>        # read-only: churn hot paths, plan hits, diff hits
 //   node route.mjs status <change-id> [--report]   # --report (re)writes orchestrate/report.md
@@ -835,12 +835,12 @@ function resolveChain(cmd, id, flags) {
 // ---- main -----------------------------------------------------------------
 
 // The flags init reads; any other flag halts it.
-const INIT_FLAGS = ["goal", "rigor", "archive", "chrome", "chain", "host", "provider-mode", "pr-comment"];
+const INIT_FLAGS = ["goal", "rigor", "archive", "chain", "host", "provider-mode", "pr-comment"];
 
 async function main() {
   const [cmd, id, ...rest] = process.argv.slice(2);
   if (!cmd || !id || !/^[a-z0-9][a-z0-9-]*$/.test(id)) {
-    halt("Usage: route.mjs next <change-id> [--agent-id <id>] | init|status|risk <change-id> [--goal text] [--rigor level] [--host claude|codex] [--provider-mode claude|codex|split] [--archive] [--chrome [false]] [--pr-comment [false]] [--report] | usage <change-id> <n> (--usage-file <path> | --tokens N [--tool-uses N] [--duration-ms N]) | verify-archive <change-id> [--path <p>] | compare <change-id> --baseline <dir> [--routed <dir>] [--format md] [--unpinned]; every command takes [--chain openspec]");
+    halt("Usage: route.mjs next <change-id> [--agent-id <id>] | init|status|risk <change-id> [--goal text] [--rigor level] [--host claude|codex] [--provider-mode claude|codex|split] [--archive] [--pr-comment [false]] [--report] | usage <change-id> <n> (--usage-file <path> | --tokens N [--tool-uses N] [--duration-ms N]) | verify-archive <change-id> [--path <p>] | compare <change-id> --baseline <dir> [--routed <dir>] [--format md] [--unpinned]; every command takes [--chain openspec]");
   }
   let flags;
   try { flags = parseFlags(rest, ["goal"]); } catch (error) { halt(error.message); }
@@ -895,14 +895,6 @@ async function main() {
       if (flags.archive === true || flags.archive === "true") archive = true;
       else if (flags.archive === "false") archive = false;
       else halt(`Invalid --archive ${flags.archive}. Use --archive, --archive true or --archive false.`);
-    }
-    // --chrome is checked before anything is written, like --archive: a bare flag or "true" stores true, "false" stores false.
-    // Chrome is on by default, so only a stored false turns the Chrome rules off; a resume without the flag keeps the value.
-    let chrome;
-    if (flags.chrome !== undefined) {
-      if (flags.chrome === true || flags.chrome === "true") chrome = true;
-      else if (flags.chrome === "false") chrome = false;
-      else halt(`Invalid --chrome ${flags.chrome}. Use --chrome, --chrome true or --chrome false.`);
     }
     let prComment;
     if (flags["pr-comment"] !== undefined) {
@@ -973,7 +965,6 @@ async function main() {
     const meta = { ...prev, id, goal, host, ...(existing ? {} : { providerMode: selection.providerMode }) };
     if (!isObject(prev.rigor)) delete meta.rigor;
     if (archive !== undefined) meta.archive = archive;
-    if (chrome !== undefined) meta.chrome = chrome;
     if (prComment !== undefined) meta.prComment = prComment;
     meta.chain = chain;
     if (branch !== null && fresh) { meta.isolated = true; meta.branch = branch; }

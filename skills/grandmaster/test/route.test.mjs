@@ -362,13 +362,14 @@ test("a flag init does not read halts at init, is named and writes nothing", () 
   for (const [args, names] of [
     [["--gaol", "fix the bug"], "--gaol"],
     [["--goal", "fix", "--report"], "--report"],
+    [["--goal", "fix", "--chrome", "false"], "--chrome"],
     [["--goal", "fix", "--__proto__", "the", "--constructor", "bug"], "--__proto__, --constructor"],
   ]) {
     const project = makeOpenspecProject();
     const res = run(project, ["init", project.id, ...args]);
     assert.equal(res.status, 1);
     assert.equal(res.json.action, "halt");
-    assert.ok(res.json.reason.startsWith(`Unknown flag(s) for init: ${names}. init reads: --goal, --rigor, --archive, --chrome, --chain, --host, --provider-mode, --pr-comment. Nothing was written.`), res.json.reason);
+    assert.ok(res.json.reason.startsWith(`Unknown flag(s) for init: ${names}. init reads: --goal, --rigor, --archive, --chain, --host, --provider-mode, --pr-comment. Nothing was written.`), res.json.reason);
     assert.equal(fs.existsSync(project.agentDir), false);
   }
 });

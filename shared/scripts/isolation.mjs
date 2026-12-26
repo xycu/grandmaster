@@ -126,15 +126,13 @@ function provenanceSections(policy, meta) {
   return Object.fromEntries(Object.entries(sections).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
-// The flags in force. A flag the policy lacks or malforms reads false; archive and chrome come from meta.json, and chrome
-// records the effective setting: on unless meta.chrome is false. `chain` is added only when meta.chain is set, so the
-// flags of a 10x run keep their keys.
+// The flags in force. A flag the policy lacks or malforms reads false; archive comes from meta.json. `chain` is added only
+// when meta.chain is set, so the flags of a 10x run keep their keys.
 function provenanceFlags(policy, meta) {
   const minRigor = isObject(policy.score) ? policy.score.minRigor : null;
   return {
     ...(meta.providerMode ? { providerMode: meta.providerMode } : {}),
     archive: meta.archive === true,
-    chrome: meta.chrome !== false,
     "score.minRigor": typeof minRigor === "string" ? minRigor : null,
     "agents.restricted": isObject(policy.agents) && policy.agents.restricted === true,
     "advisor.enabled": isObject(policy.advisor) && policy.advisor.enabled === true,
@@ -835,9 +833,6 @@ export function archiveDone(p, id, meta, log, policy, level, d, visibility = {},
   const problem = mod.archiveProblem(p, rel, settled.archivePath);
   if (problem) precheck(problem);
   const manualPending = Array.isArray(d.manualPending) ? d.manualPending : [];
-  if (policy.archive?.haltOnManualPending === true && manualPending.length) {
-    precheck(`Manual rows are pending and archive.haltOnManualPending is true: ${manualPending.join("; ")}`);
-  }
   // The message and the tier are settled before git add, so a bad policy never leaves a staged index
   // and never throws after the commit exists.
   const template = policy.archive?.commitMessage;

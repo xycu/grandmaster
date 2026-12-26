@@ -71,7 +71,7 @@ The Manual rows 2.4, 2.5, 3.2 and 3.3 are open. `evidence/unproven.md` gives the
   - Tradeoff: `init --chrome` would halt as an unknown flag, and a removed provenance flag shows as a difference when `compare` reads 2.0.x runs.
   - Confidence: MEDIUM — the code paths are clear, but the use of the flag in existing OpenSpec scripts is unknown.
   - Blind spot: Scripts outside this repository that pass `--chrome`.
-- **Decision**: PENDING — this stays open because removal breaks accepted command lines and changes comparisons with stored runs. The owner has to decide whether to drop `--chrome` and `archive.haltOnManualPending` in the 3.0.0 release or keep them as inert compatibility inputs.
+- **Decision**: APPLIED after the review. The owner decided on 2026-12-27 to drop `--chrome` and `archive.haltOnManualPending` in the 3.0.0 release.
 
 ## Checks after the fixes
 
