@@ -68,7 +68,7 @@ if (version) {
 }
 
 export function init(project, env, flags = []) {
-  const result = run(project, ["init", project.id, "--chain", project.chain ?? "10x", "--goal", "fix typo", ...flags], { env });
+  const result = run(project, ["init", project.id, "--chain", project.chain ?? "openspec", "--goal", "fix typo", ...flags], { env });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(JSON.parse(result.stdout).action, "run", result.stdout);
   const warnings = result.stderr.split("\n").filter(line => WARNING.test(line));
@@ -115,7 +115,7 @@ export function capture(project, over = {}) {
 export const GATE = { claudeCapture: { mode: "telemetry", require: true } };
 
 export function haltInit(project, env, flags = []) {
-  const result = run(project, ["init", project.id, "--chain", project.chain ?? "10x", "--goal", "fix typo", ...flags], { env });
+  const result = run(project, ["init", project.id, "--chain", project.chain ?? "openspec", "--goal", "fix typo", ...flags], { env });
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.equal(result.json.action, "halt", result.stdout);
   return result.json.reason;

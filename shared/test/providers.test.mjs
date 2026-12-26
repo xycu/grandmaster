@@ -77,7 +77,7 @@ for (const { id: chain, skill } of chains) {
 
   test(`${chain}: init accepts sparse metadata and retains its unknown fields`, () => {
     const p = make({});
-    const legacy = { custom: { kept: true } };
+    const legacy = { chain, custom: { kept: true } };
     writeMetaFile(p, legacy);
     const first = start(p);
     assert.equal(first.status, 0, first.stdout);
@@ -98,7 +98,7 @@ for (const { id: chain, skill } of chains) {
         const assignments = result.json.providersByStep;
         const hostProvider = host === "codex" ? "openai" : "claude";
         const other = host === "codex" ? "claude" : "openai";
-        const roles = chain === "10x" ? Object.keys(steps) : ["os-propose", "os-apply", "os-apply-fix", "os-verify", "os-archive"];
+        const roles = ["os-propose", "os-apply", "os-apply-fix", "os-verify", "os-archive"];
         assert.deepEqual(Object.keys(assignments).sort(), roles.sort());
         for (const role of roles) {
           const external = ["plan", "implement", "os-propose", "os-apply"].includes(role);
@@ -269,18 +269,11 @@ for (const { id: chain, skill } of chains) {
 
 function archivedAction(chain, capability = {}, selection = {}) {
   const policy = { ...GPT, ...capability };
-  const p = chain === "10x"
-    ? chainFixture("10x").makeProject({ policy, plan: chainFixture("10x").planText({ done: 1 }) })
-    : chainFixture("openspec").makeProject({ policy, proposal: true, design: true, specs: 1, tasks: { done: 1, open: 0 }, verify: PASS });
-  if (chain === "10x") {
-    fs.writeFileSync(path.join(p.changeDir, "change.md"), "---\nchange_id: demo\nstatus: impl_reviewed\ncreated: 2026-01-01\n---\n");
-    chainFixture("10x").freshReview(p, "plan-review", { verdict: "SOUND" });
-    chainFixture("10x").freshReview(p, "impl-review", { verdict: "APPROVED" });
-  }
-  const code = chain === "10x" ? "implement" : "os-apply";
-  const review = chain === "10x" ? "impl-review" : "os-verify";
+  const p = chainFixture("openspec").makeProject({ policy, proposal: true, design: true, specs: 1, tasks: { done: 1, open: 0 }, verify: PASS });
+  const code = "os-apply";
+  const review = "os-verify";
   writeLog(p, [entry(1, code, { provider: "openai", profile: GPT.codex.profile }), entry(2, review, { provider: "openai", profile: GPT.codex.profile })]);
-  writeMetaFile(p, { id: p.id, goal: "fixture", host: "codex", archive: true, ...selection, ...(chain === "openspec" ? { chain } : {}) });
+  writeMetaFile(p, { id: p.id, goal: "fixture", host: "codex", archive: true, ...selection, chain });
   gitInit(p);
   commitFiles(p, ["README.md"]);
   const before = git(p, ["rev-parse", "HEAD"]);
@@ -319,7 +312,7 @@ for (const { id: chain } of chains) {
   });
 
   test(`${chain}: unsupported archive capability refuses before committing`, { skip: noGit }, () => {
-    const step = chain === "10x" ? "archive" : "os-archive";
+    const step = "os-archive";
     const { p, before, result } = archivedAction(chain, { advisor: { enabled: true, templates: [step] } });
     assert.equal(result.json.action, "halt", result.stdout);
     assert.match(result.json.reason, /cannot use the native Claude advisor/);

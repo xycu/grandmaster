@@ -96,7 +96,7 @@ for (const { id: chain } of chains) {
     const before = snapshot(w.project.agentDir);
     for (const change of [{ n: 10 }, { provider: "claude" }, { model: "other" }, { effort: "ultra" },
       { profile: "other" }, { prompt: "other" }, { resultFile: "/tmp/result" }, { root: "/tmp" },
-      { chain: chain === "10x" ? "openspec" : "10x" }, { change: "other" }]) {
+      { chain: "10x" }, { change: "other" }]) {
       const result = execute(w, { ...w.action, ...change });
       assert.equal(result.status, 1);
       assert.equal(result.json.launched, false);
@@ -138,12 +138,25 @@ for (const { id: chain } of chains) {
     assert.deepEqual(snapshot(w.project.agentDir), before);
   });
 
+  test("a foreign live run blocks both forms of Codex dispatch before launch", () => {
+    const w = codexFixture(chain);
+    const foreign = path.join(w.project.root, "context/changes/demo/orchestrate");
+    fs.mkdirSync(foreign, { recursive: true });
+    fs.writeFileSync(path.join(foreign, "meta.json"), "{}");
+    for (const flags of [[], ["--chain", "openspec"]]) {
+      const result = execute(w, w.action, flags);
+      assert.equal(result.json.launched, false);
+      assert.match(result.json.reason, /is a 10x run/);
+      assert.deepEqual(calls(w.fixture), []);
+    }
+  });
+
   test(`${chain}: an archived name in another chain does not capture a live run`, () => {
     const w = codexFixture(chain);
-    const other = chain === "10x" ? "openspec/changes/archive" : "context/archive";
+    const other = "context/archive";
     const target = path.join(w.project.root, other, "2026-01-01-demo/orchestrate");
     fs.mkdirSync(target, { recursive: true });
-    fs.writeFileSync(path.join(target, "meta.json"), JSON.stringify({ id: "demo", chain: chain === "10x" ? "openspec" : "10x" }));
+    fs.writeFileSync(path.join(target, "meta.json"), JSON.stringify({ id: "demo", chain: "10x" }));
     assert.equal(execute(w).status, 0);
   });
 
@@ -519,14 +532,8 @@ for (const { id: chain } of chains) {
 test("Codex discovers the retained executor skill on the host and the required OpenSpec CLI inside its sandbox before exec", () => {
   for (const { id: chain } of chains) {
     const w = codexFixture(chain);
-    const required = chain === "10x" ? "10x-e2e" : "openspec-propose";
+    const required = "openspec-propose";
     const action = { ...w.action };
-    if (chain === "10x") {
-      const log = readLogEntries(w.project);
-      Object.assign(log.at(-1), { step: "implement", template: "implement-e2e", skill: required });
-      writeLog(w.project, log);
-      action.step = "implement";
-    }
     gitInit(w.project);
     commitFiles(w.project, ["README.md"]);
     const cli = path.join(w.fixture, "bin/openspec");
@@ -539,11 +546,11 @@ test("Codex discovers the retained executor skill on the host and the required O
     assert.match(missing.json.reason, new RegExp(`Codex output: .*Codex cannot discover required skill ${required}`));
     assert.deepEqual(calls(w.fixture), []);
     assert.deepEqual(runnerLeftovers(w), []);
-    if (chain === "10x") {
+    {
       setMode(w, { oversizedDiscovery: true });
       const module = new URL("../scripts/runner-toolkit.mjs", import.meta.url);
       const probe = spawnSync(process.execPath, ["--input-type=module", "-e",
-        `import { discoverCodex } from ${JSON.stringify(module.href)}; await discoverCodex({ skill: "10x-e2e", cwd: process.cwd(), env: process.env });`],
+        `import { discoverCodex } from ${JSON.stringify(module.href)}; await discoverCodex({ skill: "openspec-propose", cwd: process.cwd(), env: process.env });`],
       { cwd: w.project.root, env: w.env, encoding: "utf8", timeout: 10000 });
       assert.equal(probe.status, 1, probe.error?.message);
       assert.match(probe.stderr, /discovery exceeded its output limit/);

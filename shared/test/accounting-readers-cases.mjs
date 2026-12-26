@@ -10,19 +10,19 @@ export const TREE = { schemaVersion: 1, status: "verified", scope: "step-tree", 
 export const measured = (n, totalTokens, over = {}) => entry(n, "plan", { usage: { totalTokens }, usageEvidence: TREE, ...over });
 export const omitted = (n, reason = "incomplete-capture") => entry(n, "plan", { usage: { totalTokens: 999, durationMs: 3 },
   usageEvidence: unavailableEvidence(reason, TREE) });
-export function fixture(entries, { chain = "10x", policy = PRICES, host = "claude" } = {}) {
+export function fixture(entries, { chain = "openspec", policy = PRICES, host = "claude" } = {}) {
   const project = chainFixture(chain).makeProject({ policy });
   writeLog(project, entries);
   writeMetaFile(project, { id: project.id, goal: "fixture", host, baseSha: "a".repeat(40),
-    rigor: { level: "standard" }, outcome: { action: "done" }, ...(chain === "openspec" ? { chain } : {}) });
+    rigor: { level: "standard" }, outcome: { action: "done" }, chain });
   return project;
 }
-export function status(project, chain = "10x") {
+export function status(project, chain = "openspec") {
   const result = run(project, ["status", project.id, "--report", "--chain", chain]);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   return result.json;
 }
-export function compare(routed, baseline = routed, chain = "10x", extra = []) {
+export function compare(routed, baseline = routed, chain = "openspec", extra = []) {
   const result = run(routed, ["compare", routed.id, "--baseline", baseline.root, "--routed", routed.root,
     "--chain", chain, ...extra]);
   assert.equal(result.status, 0, result.stdout + result.stderr);

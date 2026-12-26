@@ -38,16 +38,16 @@ test("two release builds have identical files, each with its own skill and guard
   }
   const version = JSON.parse(text(source, ".claude-plugin/plugin.json")).version;
   const market = JSON.parse(text(root, ".claude-plugin/marketplace.json"));
-  assert.equal(market.name, "10x-orchestrate");
+  assert.equal(market.name, "grandmaster");
   assert.equal(market.metadata.version, version);
-  assert.deepEqual(market.plugins.map(entry => entry.name), ["10x-orchestrate", "openspec-orchestrate"]);
+  assert.deepEqual(market.plugins.map(entry => entry.name), ["grandmaster"]);
   for (const { name, source: dir, description, ...rest } of market.plugins) {
     assert.equal(dir, "./plugins/" + name);
     assert.ok(!("version" in rest));
     const dest = path.join(root, dir);
     assert.deepEqual(fs.readdirSync(path.join(dest, "skills")), [name]);
     assert.deepEqual(fs.readdirSync(path.join(dest, "agents")).sort(),
-      name === "10x-orchestrate" ? ["score.md", "step.md"] : ["step.md"]);
+      ["step.md"]);
     for (const host of ["claude", "codex"]) {
       const manifest = JSON.parse(text(dest, "." + host + "-plugin/plugin.json"));
       assert.equal(manifest.name, name);
@@ -58,13 +58,21 @@ test("two release builds have identical files, each with its own skill and guard
     assert.ok(text(dest, "shared/rules/top.md").includes(name + ":step"));
     assert.equal(text(dest, "shared/scripts/route.mjs"), text(source, "shared/scripts/route.mjs"));
     const reference = text(dest, "docs/REFERENCE.md");
-    assert.ok(reference.includes("`10x-orchestrate:score`"));
+    assert.equal(reference, text(source, "docs/REFERENCE.md"));
+    assert.doesNotMatch(text(dest, "shared/prompts/advisor.md"), /10x-goal-implement/);
+    assert.ok(files.every(file => !file.includes("10x-orchestrate") && !file.includes("score.md")));
     assert.doesNotMatch(reference, /10x-10x-|openspec-10x-|10x-openspec-/);
     for (const folder of [dest, root]) {
       const readme = text(folder, "README.md");
-      assert.ok(readme.includes("`/" + name + (name === "10x-orchestrate" ? " <change-id>" : " <change-name>")));
+      assert.ok(readme.includes("`/" + name + (" <change-name>")));
       assert.ok(readme.includes(name + "@" + market.name));
-      assert.doesNotMatch(readme, /Preview/);
+      for (const phrase of [
+        "/plugin marketplace add xycu/grandmaster", "/plugin install grandmaster@grandmaster",
+        "codex plugin marketplace add xycu/grandmaster", "codex plugin add grandmaster@grandmaster",
+        "/grandmaster:grandmaster", "explicitly select `grandmaster`", "OpenSpec 2.0.0",
+        "https://github.com/xycu/grandmaster#moving-from-openspec-20x", "original plugin", "rollback",
+      ]) assert.ok(readme.includes(phrase), phrase);
+      assert.doesNotMatch(readme, /Preview|(?:10x|openspec)-orchestrate/);
     }
   }
 });
@@ -73,9 +81,9 @@ test("--with-tests copies the shared and own test files verbatim", () => {
   const { root } = scratch();
   const result = cli(root, "--with-tests");
   assert.equal(result.status, 0, result.stderr);
-  for (const chain of ["10x", "openspec"]) {
-    const dest = path.join(root, "plugins", chain + "-orchestrate");
-    for (const dir of ["shared/test", "skills/" + chain + "-orchestrate/test"]) {
+  for (const { name } of JSON.parse(text(root, ".claude-plugin/marketplace.json")).plugins) {
+    const dest = path.join(root, "plugins", name);
+    for (const dir of ["shared/test", "skills/" + name + "/test"]) {
       const files = fs.readdirSync(path.join(dest, dir));
       assert.ok(files.some(file => file.endsWith(".test.mjs")));
       for (const file of files) {
@@ -100,7 +108,7 @@ for (const [label, damage, expected] of [
   test("build validation rejects " + label, () => {
     const { root } = scratch();
     buildPlugins(root);
-    damage(path.join(root, "plugins/10x-orchestrate"));
+    damage(path.join(root, "plugins/grandmaster"));
     assert.throws(() => checkBuild(root), expected);
   });
 }
@@ -108,7 +116,7 @@ for (const [label, damage, expected] of [
 test("build validation accepts agent names that are already final", () => {
   const { root } = scratch();
   buildPlugins(root);
-  fs.appendFileSync(path.join(root, "plugins/openspec-orchestrate/docs/REFERENCE.md"),
-    "\n`10x-orchestrate:step`, `openspec-orchestrate:step`, `10x-orchestrate:score`\n");
+  fs.appendFileSync(path.join(root, "plugins/grandmaster/docs/REFERENCE.md"),
+    "\n`grandmaster:step`\n");
   checkBuild(root);
 });

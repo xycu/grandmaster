@@ -20,7 +20,6 @@ const noGit = !gitAvailable() && "git is not installed";
 for (const fixture of chains) {
   const { id: chain, init, firstStep, secondStep, codeStep, makeProject, archiveRoot, liveRoot } = fixture;
   const run = chainRunner(fixture);
-  const tenx = chain === "10x";
 
   // ---- 1.4 usage intake --------------------------------------------------------------
 
@@ -65,7 +64,7 @@ for (const fixture of chains) {
       fs.mkdirSync(project.agentDir, { recursive: true });
       fs.writeFileSync(path.join(project.agentDir, "run.jsonl"), raw);
     } else {
-      const steps = tenx ? [firstStep, secondStep, codeStep, "impl-review", "fix"] : [firstStep, codeStep, "os-verify"];
+      const steps = [firstStep, codeStep, "os-verify"];
       const entries = totals.map((t, i) => entry(i + 1, steps[i % steps.length], {
         ...(t === null ? {} : { usage: { totalTokens: t, toolUses: 2, durationMs: 100 } }),
         ...over,
@@ -252,7 +251,7 @@ for (const fixture of chains) {
   });
 
   test(`${chain}: 2.6 mismatches only warn and the numbers are kept`, () => {
-    const outputs = tenx ? ["plan.md", "plan-brief.md"] : ["proposal.md", "design.md"];
+    const outputs = ["proposal.md", "design.md"];
     const baseline = side({ totals: [1000], files: { "research.md": "r\n", [outputs[0]]: "# P\n", [outputs[1]]: "b\n" } });
     const routed = side({ totals: [600], meta: { goal: "other goal", baseSha: "b".repeat(40) }, files: { [outputs[0]]: "# Plan\n" } });
     const res = compare(routed, baseline);
@@ -464,7 +463,7 @@ for (const fixture of chains) {
   });
 
   test(`${chain}: 2.1 failed attempts and the plan size are reported per side, in JSON and Markdown`, () => {
-    const files = tenx ? { "plan.md": fixture.planText({ phases: 2, rowsPerPhase: 2 }) } : {};
+    const files = {};
     const baseline = side({ totals: [100, 100], files });
     const routed = side({ totals: [100] });
     writeLog(routed, [
@@ -476,11 +475,11 @@ for (const fixture of chains) {
     assert.equal(res.status, 0, res.stderr);
     assert.equal(res.json.routed.failedAttempts, 2);
     assert.equal(res.json.baseline.failedAttempts, 0);
-    assert.deepEqual(res.json.baseline.plan, tenx ? { phases: 2, rows: 6 } : null);
+    assert.deepEqual(res.json.baseline.plan, null);
     assert.equal(res.json.routed.plan, null);
     const md = compare(routed, baseline, ["--format", "md"]).stdout;
     assert.ok(md.includes("| Failed attempts | 0 | 2 |"), md);
-    assert.ok(md.includes(`| Plan phases and rows | ${tenx ? "2 and 6" : "none"} | none |`), md);
+    assert.ok(md.includes(`| Plan phases and rows | ${"none"} | none |`), md);
     assert.ok(md.includes("| Source | changes | changes |"), md);
   });
 
@@ -747,7 +746,7 @@ for (const fixture of chains) {
     // The file name comes from the score block of the policy compare loads.
     const renamed = side({ totals: [600], files: { "research.md": "r\n", "score.json": score, "complexity.json": score }, policy: { score: { file: "score.json" } } });
     const w = compare(renamed, off).json.warnings;
-    assert.deepEqual(w, [tenx ? "input-files-differ:complexity.json" : "input-files-differ:score.json", "legacy-usage-scope"]);
+    assert.deepEqual(w, ["input-files-differ:score.json", "legacy-usage-scope"]);
     // A malformed score block falls back to complexity.json.
     const broken = side({ totals: [600], files: { "complexity.json": score }, policy: { score: { file: "../x" } } });
     assert.deepEqual(compare(broken, off).json.warnings, ["input-files-differ:research.md", "legacy-usage-scope"]);

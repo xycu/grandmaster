@@ -78,7 +78,7 @@ for (const { id: chain } of chains) {
     }
     const moveTo = path.join(p.root, archive.archivePath);
     fs.mkdirSync(path.dirname(moveTo), { recursive: true });
-    w.setMode({ skill: chain === "10x" ? "10x-archive" : null, moveFrom: p.changeDir, moveTo });
+    w.setMode({ skill: null, moveFrom: p.changeDir, moveTo });
     const result = w.execute(archive);
     assert.equal(result.completed, true, result.reason);
     assert.match(result.reply, /^RESULT:/);
@@ -92,7 +92,7 @@ for (const { id: chain } of chains) {
       const settled = outcome === "blocked" || outcome === "failed";
       const reply = outcome === "malformed" ? "RESULT: {" : "RESULT: " + JSON.stringify({ status: outcome === "cli-error" ? "done" : outcome });
       const terminal = outcome === "cli-error" ? { subtype: "error_max_turns", is_error: true } : undefined;
-      w.setMode({ skill: chain === "10x" ? "10x-archive" : null, reply, terminal });
+      w.setMode({ skill: null, reply, terminal });
       const result = w.execute(archive);
       assert.equal(result.launched, true, result.reason);
       assert.equal(result.completed, settled, result.reason);
@@ -114,7 +114,7 @@ for (const { id: chain } of chains) {
 for (const { id: chain } of chains) {
   test(`${chain}: a refused commit proof names the trial and the signing failure, then the same action passes`, () => {
     const { w, p, archive } = archiveFixture(chain);
-    w.setMode({ skill: chain === "10x" ? "10x-archive" : null, moveFrom: p.changeDir, moveTo: path.join(p.root, archive.archivePath) });
+    w.setMode({ skill: null, moveFrom: p.changeDir, moveTo: path.join(p.root, archive.archivePath) });
     fs.mkdirSync(path.dirname(path.join(p.root, archive.archivePath)), { recursive: true });
     const { GIT_CONFIG_GLOBAL } = w.env;
     w.env.GIT_CONFIG_GLOBAL = failingSigner(w);

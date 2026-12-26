@@ -65,14 +65,13 @@ export const ROUTE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 
 // The shipped rule folders of ADR-023, read here without the router code.
 const RULE_DIRS = {
-  "10x": path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../skills/10x-orchestrate/rules"),
-  openspec: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../skills/openspec-orchestrate/rules"),
+  openspec: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../skills/grandmaster/rules"),
 };
 const readRule = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim() : "");
 
 // What the router appends after a step template and the advisor rules (ADR-023), for the shipped rule files and no
 // chain defaults: the given suffix, then the always-true step file, the chain file (both with {id} filled) and top.md.
-export function ruleTail(suffix, { chain = "10x", step = "", id = "demo" } = {}) {
+export function ruleTail(suffix, { chain = "openspec", step = "", id = "demo" } = {}) {
   const dir = RULE_DIRS[chain];
   const fill = (text) => text.replaceAll("{id}", id);
   return [
@@ -92,7 +91,7 @@ export function scratch({ id = "demo", nest = null } = {}) {
 }
 
 // The project policy of the chain that made the project.
-export const policyFile = (project) => path.join(project.root, project.policyFile ?? "context/foundation/orchestrate-policy.json");
+export const policyFile = (project) => path.join(project.root, project.policyFile ?? "openspec/orchestrate-policy.json");
 
 // A test can opt into the real isolation and capture gates by supplying its own settings.
 export function writeOverride(project, policy = {}) {
@@ -200,7 +199,7 @@ export function writeLog(project, entries) {
 
 // Seed an initialized run. Use writeLog alone to replace entries or model a missing metadata file.
 export function seedRun(project, entries, meta = {}) {
-  writeMetaFile(project, { id: project.id, goal: "", host: "claude", providerMode: "claude", ...meta });
+  writeMetaFile(project, { id: project.id, goal: "", host: "claude", providerMode: "claude", chain: "openspec", ...meta });
   writeLog(project, entries);
 }
 
@@ -262,9 +261,9 @@ export function commitFiles(project, files, { date = null, message = "change" } 
   git(project, ["commit", "-q", "--allow-empty", "-m", message], { date });
 }
 
-// Keep the default CLI path covered for 10x. Other installed chains must be selected explicitly.
-export function chainRunner({ id }) {
-  return (project, args, options) => run(project, id === "10x" ? args : [...args, "--chain", id], options);
+// Cover the default selector across the shared suites.
+export function chainRunner() {
+  return run;
 }
 
 export const GOAL = "Add a retry counter to the status output so the report shows how often each step ran again";

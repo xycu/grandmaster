@@ -11,17 +11,9 @@
   ],
   "codex": { "profile": null, "permissions": null },
   "complexity": {
-    "phaseThresholds": [3, 6],
-    "appliesTo": [],
     "firstPlan": {
       "maxWords": 25,
-      "hardKeywords": ["refactor", "migrat", "rewrit", "redesign", "architectur", "securit", "authenticat", "schema"],
-      "bump": { "plain": -2, "hard": 0 }
-    },
-    "simple": {
-      "maxPhases": 1,
-      "maxRows": 6,
-      "discount": {}
+      "hardKeywords": ["refactor", "migrat", "rewrit", "redesign", "architectur", "securit", "authenticat", "schema"]
     }
   },
   "escalation": {
@@ -32,7 +24,6 @@
   "rigor": {
     "levels": ["lean", "standard", "thorough"],
     "fromGoal": { "short": "lean", "plain": "standard", "hard": "standard" },
-    "fromPhases": ["standard", "thorough"],
     "fromFailures": [{ "minFailed": 1, "level": "standard" }, { "minFailed": 3, "level": "thorough" }],
     "budgetDelta": { "lean": -2, "standard": 5, "thorough": 10 },
     "effortOrder": ["low", "medium", "high", "xhigh", "max"],
@@ -55,10 +46,6 @@
     "maxFixLoops": 2,
     "maxNeutralRetries": 2
   },
-  "lessons": {
-    "maxCandidates": 3,
-    "maxChars": 200
-  },
   "compare": {
     "targetDropPercent": null
   },
@@ -79,8 +66,7 @@
   "archive": {
     "commitMessage": "chore({id}): commit change folder before archive",
     "usageMessage": "chore({id}): add late usage figure of step {n}",
-    "gitTimeoutMs": 120000,
-    "haltOnManualPending": false
+    "gitTimeoutMs": 120000
   },
   "claudeCapture": { "mode": "transcript", "require": true },
   "isolation": {

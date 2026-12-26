@@ -7,12 +7,11 @@
 // release-please updates them together (release-please-config.json `extra-files`); this check fails
 // if a manual edit, a bad updater config or a partial revert makes them differ.
 // The two root manifests must share one name and description. Each catalog entry must repeat the name and the
-// description that tools/build-plugins.mjs gives the released plugin.
+// description of the source plugin.
 // Plain node: built-ins only. Exit 0 when the fields agree, 1 otherwise.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { plugins } from "./build-plugins.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -60,7 +59,8 @@ export function check(root = ROOT) {
     return [error.message];
   }
   const errors = [];
-  const entries = readJson(root, ".claude-plugin/marketplace.json").plugins;
+  const marketplace = readJson(root, ".claude-plugin/marketplace.json");
+  const entries = marketplace.plugins;
   if (Array.isArray(entries)) {
     entries.forEach((entry, i) => {
       if (entry && typeof entry === "object" && !Array.isArray(entry) && Object.hasOwn(entry, "version")) {
@@ -79,13 +79,14 @@ export function check(root = ROOT) {
     if (typeof plugin[key] !== "string" || plugin[key].trim() === "") errors.push(`plugin.json:${key} must be a nonblank string`);
     else if (codex[key] !== plugin[key]) errors.push(`plugin.json:${key} and .codex-plugin/plugin.json:${key} must match exactly`);
   }
-  const listed = Array.isArray(entries) ? entries : [];
-  if (listed.length !== plugins.length) errors.push(`marketplace.json:plugins must list ${plugins.map(({ name }) => name).join(" and ")}`);
-  else plugins.forEach((built, i) => {
-    for (const key of ["name", "description"]) {
-      if (listed[i]?.[key] !== built[key]) errors.push(`marketplace.json:plugins[${i}].${key} and tools/build-plugins.mjs must match exactly`);
+  if (marketplace.name !== "grandmaster" || "renames" in marketplace) errors.push("Expected the standalone grandmaster marketplace");
+  if (typeof plugin.name === "string" && plugin.name.trim() && plugin.name !== "grandmaster") errors.push("plugin.json:name must be grandmaster");
+  if (!Array.isArray(entries) || entries.length !== 1 || !entries[0]) errors.push("marketplace.json:plugins must list grandmaster");
+  else for (const key of ["name", "description"]) {
+    if (typeof plugin[key] === "string" && plugin[key].trim() && entries[0][key] !== plugin[key]) {
+      errors.push(`marketplace.json:plugins[0].${key} and plugin.json must match exactly`);
     }
-  });
+  }
   return errors;
 }
 

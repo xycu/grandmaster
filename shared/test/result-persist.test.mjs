@@ -55,7 +55,6 @@ for (const { id: chain } of chains) {
         usage: { totalTokens: 42 } });
       const completed = crash(p);
       // Recovery must use persisted verification even after artifacts and leftover bytes change.
-      if (chain === "10x") fs.writeFileSync(p.planFile, chainFixture("10x").planText());
       fs.writeFileSync(resultPath(p), "{malformed leftover");
       const recovered = next(p);
       assert.equal(recovered.json.action, "run", recovered.stdout);
@@ -124,13 +123,13 @@ for (const { id: chain } of chains) {
 function isolatedProject(chain) {
   const main = projectFor(chain, { isolation: { require: true } });
   gitInit(main);
-  git(main, ["add", "--", chain === "openspec" ? "openspec" : "context"]);
+  git(main, ["add", "--", "openspec"]);
   git(main, ["commit", "-qm", "test: project"]);
   const root = path.join(main.base, ".claude/worktrees", "orchestrate-" + main.id);
   git(main, ["worktree", "add", "-qb", "orchestrate/" + main.id, root]);
   const changeDir = path.join(root, path.relative(main.root, main.changeDir));
   return { ...main, root, changeDir, agentDir: path.join(changeDir, "orchestrate"),
-    planFile: chain === "10x" ? path.join(changeDir, "plan.md") : null };
+    planFile: null };
 }
 
 for (const { id: chain } of chains) {
@@ -300,16 +299,14 @@ for (const { id: chain } of chains) {
 for (const { id: chain } of chains) {
   test(chain + ": the native launch ID measures the settled tree once and survives publication recovery", () => {
     const { project, env, capture } = nativeDispatch(chain);
-    if (chain === "openspec") {
-      capture.main[1].toolUseResult = { status: "async_launched", isAsync: true, agentId: "step-agent", totalTokens: 70 };
-    } else Object.assign(capture.main[1].toolUseResult, { totalToolUseCount: 4, totalDurationMs: 50 });
+    capture.main[1].toolUseResult = { status: "async_launched", isAsync: true, agentId: "step-agent", totalTokens: 70 };
     capture.write();
     writeResult(project, forged);
-    const flags = chain === "openspec" ? ["--agent-id=step-agent", "--chain", chain] : ["--agent-id", "step-agent"];
+    const flags = ["--agent-id=step-agent", "--chain", chain];
     const accepted = crash(project, env, flags);
     assert.equal(accepted.ok, true);
     assert.equal(accepted.pendingCapture, undefined);
-    assert.deepEqual(accepted.usage, { totalTokens: 151, ...(chain === "10x" ? { durationMs: 50, toolUses: 4 } : {}) });
+    assert.deepEqual(accepted.usage, { totalTokens: 151 });
     const evidence = accepted.usageEvidence;
     assert.equal(evidence.sessionCount, 2);
     assert.equal(evidence.requestCount, 4);

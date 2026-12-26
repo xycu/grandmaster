@@ -222,7 +222,6 @@ for (const { id: chain } of chains) {
     const firstDir = path.join(p.root, first);
     fs.mkdirSync(path.dirname(firstDir), { recursive: true });
     fs.renameSync(p.changeDir, firstDir);
-    if (chain === "10x") fs.writeFileSync(path.join(firstDir, "change.md"), "---\nstatus: archived\narchived_at: 2026-01-01\n---\n");
     const archivedFile = path.join(firstDir, "orchestrate/run.jsonl");
     const archivedBefore = snapshot(firstDir);
     const moved = runIn(p, args);
@@ -454,7 +453,7 @@ function comparisonPair(chain) {
     const project = seed(projectFor(chain, { policy: { compare: { targetDropPercent: 30 } } }), chain, {
       baseSha: "a".repeat(40), outcome: { action: "done" },
     });
-    writeLog(project, totals.map((totalTokens, i) => entry(i + 1, chain === "openspec" ? "os-apply" : "implement", {
+    writeLog(project, totals.map((totalTokens, i) => entry(i + 1, "os-apply", {
       usage: { totalTokens, toolUses: 2, durationMs: 100 },
     })));
     fs.writeFileSync(path.join(project.agentDir, "report.md"), Buffer.from([0xff, 0, 13, 10, 0x80]));
@@ -653,7 +652,7 @@ for (const { id: chain } of chains) {
         schemaVersion: 1, status: "verified", scope: "step-tree", source: "codex-rollout", hostVersion: "0.169.0",
         invocation, sessionCount: 2, requestCount: 3, reconciliation: "response-snapshot",
       };
-      const step = chain === "openspec" ? "os-apply" : "implement";
+      const step = "os-apply";
       const first = entry(1, step, { usage: { durationMs: 42, toolUses: 5 }, usageEvidence: waiting });
       const log = path.join(p.agentDir, "run.jsonl");
       fs.writeFileSync(log, ` \t${JSON.stringify(first)} \r\n\r\n`);

@@ -6,7 +6,11 @@ import { spawnSync } from "node:child_process";
 import { buildPlugins } from "../build-plugins.mjs";
 import { cleanupAll, commitFiles, git, gitEnv, gitInit, scratch } from "../../shared/test/helpers.mjs";
 
-const script = path.resolve(import.meta.dirname, "../publish-plugins.mjs");
+const repo = path.resolve(import.meta.dirname, "../..");
+const script = "tools/publish-plugins.mjs";
+const sourceFiles = git({ base: repo }, ["ls-files", "-z", "--", "shared", "skills", "agents", "hooks",
+  "docs/REFERENCE.md", "LICENSE", ".claude-plugin", ".codex-plugin", ".release-please-manifest.json",
+  script, "tools/build-plugins.mjs", "tools/version-check.mjs"]).split("\0").filter(file => file && !file.includes("/test/"));
 const build = scratch().root;
 const version = JSON.parse(fs.readFileSync(new URL("../../.claude-plugin/plugin.json", import.meta.url))).version;
 const ref = "refs/heads/plugins";
@@ -24,9 +28,16 @@ function fixture(previous) {
   const file = ".claude-plugin/marketplace.json";
   commitFiles(project, [file, "old.txt"], { message: JSON.stringify({ metadata: { version: previous } }) });
   if (previous) local("push", "origin", "HEAD:" + ref);
+  // The publisher must rebuild from the same checkout whose tag it verifies.
+  for (const name of sourceFiles) {
+    const target = path.join(project.root, name);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.join(repo, name), target);
+  }
+  local("add", "--", ...sourceFiles);
   commitFiles(project, ["source"]);
-  function publish(expected = 0, folder = build) {
-    const result = spawnSync(process.execPath, [script, folder], {
+  function publish(expected = 0, folder = build, publisher = script) {
+    const result = spawnSync(process.execPath, [publisher, folder], {
       env: { ...gitEnv(project), GIT_ALLOW_PROTOCOL: "file" }, cwd: project.root, encoding: "utf8", timeout: 30000,
     });
     assert.equal(result.status, expected, result.error?.message ?? result.stderr);
@@ -35,9 +46,15 @@ function fixture(previous) {
   return { local, bare, publish, project, tip: () => bare("rev-parse", ref) };
 }
 
-test("first publication from main has exactly the build and no parent, a retry adds nothing", () => {
-  const { local, bare, publish, tip } = fixture();
+test("first publication and retries require the exact tag in the publisher's checkout", () => {
+  const { local, bare, publish, project, tip } = fixture();
   const source = local("rev-parse", "HEAD");
+  assert.match(publish(1), /tagged v/);
+  local("tag", "v0.0.0-other");
+  assert.match(publish(1), /tagged v/);
+  local("tag", "v" + version);
+  assert.match(publish(1, build, path.join(repo, script)), /publisher's source checkout/);
+  assert.equal(bare("for-each-ref", ref), "");
   publish();
   const first = tip();
   assert.equal(bare("rev-list", "--parents", ref), first);
@@ -49,6 +66,9 @@ test("first publication from main has exactly the build and no parent, a retry a
   assert.equal(tip(), first);
   assert.equal(local("rev-parse", "HEAD"), source);
   assert.equal(local("status", "--porcelain"), "");
+  commitFiles(project, ["source"]);
+  assert.match(publish(1), /tagged v/);
+  assert.equal(tip(), first);
 });
 
 test("an update requires the exact release tag at HEAD and replaces the previous tree", () => {
@@ -74,13 +94,14 @@ test("refuse a changed build at the same version and a downgrade even with a tag
 });
 
 test("refuse a build with tests, an edited build and uncommitted source changes", () => {
-  const { bare, publish, project } = fixture();
+  const { local, bare, publish, project } = fixture();
+  local("tag", "v" + version);
   const withTests = scratch().root;
   buildPlugins(withTests, { withTests: true });
   assert.match(publish(1, withTests), /unchanged build/);
   const edited = scratch().root;
   buildPlugins(edited);
-  fs.appendFileSync(path.join(edited, "plugins/10x-orchestrate/shared/scripts/route.mjs"), "// edited\n");
+  fs.appendFileSync(path.join(edited, "plugins/grandmaster/shared/scripts/route.mjs"), "// edited\n");
   assert.match(publish(1, edited), /unchanged build/);
   fs.appendFileSync(path.join(project.root, "source"), "edited");
   assert.match(publish(1), /uncommitted changes/);

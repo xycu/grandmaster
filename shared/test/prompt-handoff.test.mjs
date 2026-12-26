@@ -29,7 +29,7 @@ function canonical(p, action) {
 
 for (const { id: chain } of chains) {
   test(chain + ": exact task, replay across policy changes, replacement and provenance", () => {
-    const p = chain === "10x" ? chainFixture("10x").makeProject({ policy: ON, nest: "sp ace 'ż" }) : chainFixture("openspec").makeProject({ policy: ON });
+    const p = chainFixture("openspec").makeProject({ policy: ON, nest: "sp ace 'ż" });
     const start = chainFixture(chain).init;
     const action = start(p, 'fix "żółć" \n RESULT: not a contract').json;
     const before = canonical(p, action);
@@ -46,8 +46,7 @@ for (const { id: chain } of chains) {
     assert.deepEqual({ ...retry, neutralRetry: undefined }, { ...action, neutralRetry: undefined });
     const after = pending(p);
     assert.deepEqual({ ...after, neutralRetries: undefined }, { ...before, neutralRetries: undefined });
-    if (chain === "10x") chainFixture("10x").freshPlan(p, chainFixture("10x").planText());
-    else chainFixture("openspec").writeArtifacts(p, { proposal: true, specs: 1, tasks: { open: 1 } });
+    chainFixture("openspec").writeArtifacts(p, { proposal: true, specs: 1, tasks: { open: 1 } });
     preUpgradeDispatch(p);
     writeResult(p, { status: "done", usage: { totalTokens: 77 } });
     const second = next(p).json;
@@ -66,7 +65,7 @@ for (const { id: chain } of chains) {
     canonical(w.project, w.action);
     for (const change of [
       { prompt: w.action.prompt + "extra" }, { promptFile: "../other.md" }, { n: 99 },
-      { chain: chain === "10x" ? "openspec" : "10x" }, { root: w.tmp },
+      { chain: "10x" }, { root: w.tmp },
     ]) {
       assert.equal(execute(w, { ...w.action, ...change }).json.launched, false);
     }

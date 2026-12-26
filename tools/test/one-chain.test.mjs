@@ -23,14 +23,16 @@ function snapshot(root) {
   });
 }
 
-for (const [chain, absent] of [["10x", "openspec"], ["openspec", "10x"]]) {
+{
+  const chain = "openspec";
+  const absent = "10x";
   const fixture = chainFixture(chain);
-  const scripts = path.join(build, "plugins", chain + "-orchestrate", "shared/scripts");
-  const init = ["init", "demo", "--goal", "fix typo", "--chain", chain];
+  const scripts = path.join(build, "plugins", "grandmaster", "shared/scripts");
+  const init = ["init", "demo", "--goal", "fix typo"];
   const missing = ["init", "demo", "--goal", "fix typo", "--chain", absent];
 
   test(chain + " alone loads shared tests without requesting a missing fixture", () => {
-    const root = path.join(withTests, "plugins", chain + "-orchestrate");
+    const root = path.join(withTests, "plugins", "grandmaster");
     // Register the suites with just this chain installed. The impossible pattern keeps test bodies
     // out of this check, so calls gated on the installed chain are fine. fake-claude is a CLI.
     const cwd = path.join(root, "shared/test");
@@ -49,23 +51,23 @@ for (const [chain, absent] of [["10x", "openspec"], ["openspec", "10x"]]) {
     const before = snapshot(p.root);
     const refused = run(p, missing, { script });
     assert.equal(refused.status, 1, refused.stdout);
-    assert.deepEqual(refused.json, { action: "halt", reason: "Chain " + absent + " is not installed. Nothing was written." });
+    assert.equal(refused.json.action, "halt");
+    assert.match(refused.json.reason, /Invalid --chain 10x/);
     assert.deepEqual(snapshot(p.root), before);
 
     const first = run(p, init, { script });
     assert.equal(first.json?.action, "run", first.stdout + first.stderr);
     assert.equal(first.json.step, fixture.firstStep);
     const meta = readMetaFile(p);
-    assert.equal(meta.chain, chain === "10x" ? undefined : chain);
+    assert.equal(meta.chain, chain);
     for (const section of ["prompts", "ruleFiles", "agentFiles", "hookFiles"]) {
       assert.match(meta.provenance.sections[section], /^[a-f0-9]{16}$/, section);
     }
-    if (chain === "10x") fixture.freshPlan(p, fixture.planText());
-    else fixture.writeArtifacts(p, { proposal: true, specs: 1, tasks: { open: 1 } });
+    fixture.writeArtifacts(p, { proposal: true, specs: 1, tasks: { open: 1 } });
     writeResult(p, { status: "done", note: "ready" });
     const next = run(p, ["next", p.id], { script });
     assert.equal(next.json?.action, "run", next.stdout + next.stderr);
-    assert.equal(next.json.step, chain === "10x" ? "plan-review" : "os-apply");
+    assert.equal(next.json.step, "os-apply");
     const status = run(p, ["status", p.id, "--report"], { script });
     assert.equal(status.status, 0, status.stdout + status.stderr);
     assert.equal(status.json.policyProblem, undefined);
@@ -74,31 +76,28 @@ for (const [chain, absent] of [["10x", "openspec"], ["openspec", "10x"]]) {
     assert.equal(steps[0].ok, true);
     assert.ok(fs.existsSync(path.join(p.root, status.json.report)));
 
-    // Start the competing run with the full plugin before simulating an uninstall.
-    const other = chainFixture(absent).makeProject();
-    const started = run(other, missing);
-    assert.equal(started.json?.action, "run", started.stdout + started.stderr);
-    fs.cpSync(p.changeDir, path.join(other.root, fixture.liveRoot, p.id), {
-      recursive: true, filter: file => path.basename(file) !== "orchestrate",
-    });
+    const other = fixture.makeProject();
+    const foreign = path.join(other.root, "context/changes/demo/orchestrate");
+    fs.mkdirSync(foreign, { recursive: true });
+    fs.writeFileSync(path.join(foreign, "meta.json"), JSON.stringify({ id: "demo" }));
     const existing = snapshot(other.root);
     const collision = run(other, init, { script });
     assert.equal(collision.json?.action, "halt", collision.stdout + collision.stderr);
-    assert.match(collision.json.reason, absent === "10x" ? /is a 10x run/ : /is an OpenSpec run/);
+    assert.match(collision.json.reason, /is a 10x run/);
     assert.deepEqual(snapshot(other.root), existing);
   });
 
   test(chain + " alone prepares a linked worktree and starts an isolated run", () => {
     const p = fixture.makeProject({ policy: { isolation: { require: true } } });
     gitInit(p);
-    git(p, ["add", "--", chain === "openspec" ? "openspec" : "context"]);
+    git(p, ["add", "--", "openspec"]);
     git(p, ["commit", "-qm", "test: seed isolated change"]);
     const env = gitEnv(p);
     const setup = run(p, [p.id, "--chain", chain], { env, script: path.join(scripts, "prepare-run.mjs") });
     assert.equal(setup.json?.reason, null, setup.stdout + setup.stderr);
     const root = setup.json.runRoot;
     assert.equal(root, path.join(p.root, ".claude/worktrees/orchestrate-demo"));
-    const first = run({ root }, init, { env, script: path.join(scripts, "route.mjs") });
+    const first = run({ root }, [...init, "--chain", chain], { env, script: path.join(scripts, "route.mjs") });
     assert.equal(first.json?.action, "run", first.stdout + first.stderr);
     assert.equal(first.json.step, fixture.firstStep);
     assert.equal(readMetaFile({ agentDir: path.join(root, fixture.liveRoot, p.id, "orchestrate") }).isolated, true);

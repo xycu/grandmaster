@@ -38,7 +38,7 @@ for (const { id: chain } of chains) {
     assert.equal(runScript(defaults, ["demo", "--chain", chain]).json.pushed, true);
     assert.equal(remoteRef(defaults), head(defaults));
     const w = world({ chain, prefix: "runs-", branch: "runs-demo-baseline", identity: true });
-    const archive = path.join(w.root, chain === "10x" ? "context/archive/2026-11-16-demo" : "openspec/changes/archive/2026-11-16-demo");
+    const archive = path.join(w.root, "openspec/changes/archive/2026-11-16-demo");
     fs.mkdirSync(path.dirname(archive), { recursive: true });
     fs.renameSync(w.changeDir, archive);
     const report = path.join(archive, "orchestrate/report.md");
@@ -73,7 +73,8 @@ for (const { id: chain } of chains) {
 
   test(`${chain}: malformed and contradictory recorded identities preserve working and staged contents`, { skip }, () => {
     const cases = ["{", "null", "[]", { id: "other", isolated: true, branch: "codex/demo", chain },
-      { id: "demo", isolated: true, branch: "codex/demo", chain: chain === "10x" ? "openspec" : "10x" },
+      { id: "demo", isolated: true, branch: "codex/demo", chain: "10x" },
+      { id: "demo", isolated: true, branch: "codex/demo" },
       { id: "demo" }, { id: "demo", isolated: false, branch: "codex/demo", chain },
       { id: "demo", isolated: true, branch: null, chain },
       { id: "demo", isolated: true, branch: "codex/demo-other", chain },
@@ -92,12 +93,12 @@ for (const { id: chain } of chains) {
 }
 
 for (const { id: chain } of chains) {
-  test(`${chain}: publication holds the original run lock through push and PR creation after archive`, { skip }, () => {
+  for (const lockRoot of ["context/changes", "openspec/changes"]) test(`${chain} (${lockRoot}): publication holds the original run lock through push and PR creation after archive`, { skip }, () => {
     const w = world({ chain, identity: true });
     const archive = path.join(w.root, chainFixture(chain).archiveRoot, "2026-11-19-demo");
     fs.mkdirSync(path.dirname(archive), { recursive: true });
     fs.renameSync(w.changeDir, archive);
-    const lock = path.join(w.fake, path.basename(runLockPath(path.join(w.changeDir, "orchestrate"))));
+    const lock = path.join(w.fake, path.basename(runLockPath(path.join(w.root, lockRoot, w.id, "orchestrate"))));
     const env = { TMPDIR: w.fake, EXPECTED_RUN_LOCK: lock };
     const args = [w.id, "--chain", chain, "--report", path.join(archive, "orchestrate/report.md")];
     const owner = JSON.stringify({ pid: process.pid, native: { threadId: "pending" } });

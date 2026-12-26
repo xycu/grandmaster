@@ -6,24 +6,12 @@ import { execFileSync } from "node:child_process";
 import { check } from "./version-check.mjs";
 
 const source = path.resolve(import.meta.dirname, "..");
-const marketplace = "10x-orchestrate";
-export const plugins = [
-  {
-    name: "10x-orchestrate", displayName: "10x Orchestrate", argument: "<change-id>",
-    agents: ["step", "score"], keywords: ["10xdevs", "orchestration", "subagents", "model-routing"],
-    description: "Run the 10xDevs pipeline with a dedicated subagent and model routing for each step.",
-  },
-  {
-    name: "openspec-orchestrate", displayName: "OpenSpec Orchestrate", argument: "<change-name>",
-    agents: ["step"], keywords: ["openspec", "orchestration", "subagents", "model-routing"],
-    description: "Run the OpenSpec pipeline with a dedicated subagent and model routing for each step.",
-  },
-];
+const name = "grandmaster";
 const claude = ".claude-plugin/plugin.json";
 const codex = ".codex-plugin/plugin.json";
 const catalog = ".claude-plugin/marketplace.json";
-// An agent name of the source checkout. The names of the built plugins end with the same text.
-const sourceName = /(?<![a-z0-9-])orchestrate:(step|score)/g;
+// Reject stale namespaces in executable files, including prompts and rules.
+const oldAgent = /\borchestrate:(step|score)\b/;
 
 function read(file) {
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
@@ -46,31 +34,31 @@ function write(root, file, value) {
     ? JSON.stringify(value, null, 2) + "\n" : value, { flag: "wx" });
 }
 
-function readme(title, entries) {
-  return `# ${title}
-
-[Source repository](https://github.com/xycu/10x-orchestrate). This branch is generated.
-
-` + entries.map(({ name, argument, description }) => `## ${name}
+function readme(description) {
+  return `# Grandmaster
 
 ${description}
 
+[Setup and upgrade instructions](https://github.com/xycu/grandmaster). This branch is generated.
+
 Claude Code
 
-    claude plugin marketplace add xycu/10x-orchestrate
-    claude plugin install ${name}@${marketplace}
+    /plugin marketplace add xycu/grandmaster
+    /plugin install grandmaster@grandmaster
 
 Codex
 
-    codex plugin marketplace add xycu/10x-orchestrate
-    codex plugin add ${name}@${marketplace}
+    codex plugin marketplace add xycu/grandmaster
+    codex plugin add grandmaster@grandmaster
 
-Run \`/${name} ${argument}\` in Claude Code.
-`).join("\n");
-}
+Use Node.js 24+, Git and OpenSpec 2.0.0. Commit the project config and generated skills with propose, apply and verify enabled.
+Start a fresh session. In Claude Code run \`/grandmaster <change-name>\` or \`/grandmaster:grandmaster\` on a name collision.
+In Codex, explicitly select \`grandmaster\` from the skill picker. The default isolated run pushes a branch and opens a PR for review.
 
-function rename(text, plugin) {
-  return text.replace(sourceName, (_, agent) => (agent === "step" ? plugin.name : "10x-orchestrate") + ":" + agent);
+[Moving from OpenSpec 2.0.x](https://github.com/xycu/grandmaster#moving-from-openspec-20x)
+Finish active work with the original plugin. Validate Grandmaster before retiring only the old OpenSpec installation.
+Keep the original catalog for 10x and save the old plugin and policy for rollback.
+`;
 }
 
 export function buildPlugins(folder, { withTests = false } = {}) {
@@ -86,28 +74,16 @@ export function buildPlugins(folder, { withTests = false } = {}) {
   }
   const errors = check(source);
   if (errors.length) throw new Error(errors.join("\n"));
-  const { version, author } = json(source, claude);
-  const entries = [];
-  for (const plugin of plugins) {
-    const { name, displayName, description, keywords, agents } = plugin;
-    const dest = path.join(root, "plugins", name);
-    entries.push({ name, description, source: "./plugins/" + name });
-    for (const file of files) {
-      if (file === claude || file === codex) continue;
-      if (file.startsWith("skills/") && !file.startsWith("skills/" + name + "/")) continue;
-      if (file.startsWith("agents/") && !agents.some(agent => file === "agents/" + agent + ".md")) continue;
-      const test = file.includes("/test/");
-      if (test && !withTests) continue;
-      const bytes = read(path.join(source, file));
-      write(dest, file, !test && /\.(md|json)$/.test(file) ? rename(bytes.toString(), plugin) : bytes);
-    }
-    const identity = { name, version, description, keywords };
-    write(dest, claude, { ...json(source, claude), ...identity, displayName });
-    write(dest, codex, { ...json(source, codex), ...identity, interface: { displayName }, hooks: {} });
-    write(dest, "README.md", readme(displayName, [plugin]));
+  const { description } = json(source, claude);
+  const dest = path.join(root, "plugins", name);
+  for (const file of files) {
+    if (file.includes("/test/") && !withTests) continue;
+    write(dest, file, read(path.join(source, file)));
   }
-  write(root, catalog, { name: marketplace, owner: author, metadata: { version, description: "Orchestration plugins for the 10xDevs and OpenSpec pipelines." }, plugins: entries });
-  write(root, "README.md", readme(marketplace, plugins));
+  const market = json(source, catalog);
+  market.plugins[0].source = "./plugins/" + name;
+  write(root, catalog, market);
+  for (const dir of [root, dest]) write(dir, "README.md", readme(description));
   checkBuild(root);
 }
 
@@ -118,45 +94,46 @@ export function checkBuild(folder) {
     if (entry.isDirectory()) continue;
     const file = path.join(entry.parentPath, entry.name);
     if (!entry.isFile()) throw new Error("Expected a regular file: " + file);
-    if (!path.relative(root, file).split(path.sep).includes("test") && read(file).toString().search(sourceName) !== -1) {
+    if (!path.relative(root, file).split(path.sep).some(dir => ["test", "docs"].includes(dir)) && oldAgent.test(read(file).toString())) {
       throw new Error("Unreplaced plugin name in " + file);
     }
   }
 
-  const { version } = json(source, claude);
+  const { version, description } = json(source, claude);
   const market = json(root, catalog);
-  if (market.name !== marketplace || market.metadata.version !== version || market.plugins.length !== plugins.length) {
+  if (market.name !== name || market.metadata.version !== version || market.plugins.length !== 1 || "renames" in market) {
     throw new Error("Invalid marketplace or version");
   }
-  for (const { name, agents, description } of plugins) {
-    const entry = market.plugins.find(item => item.name === name);
-    if (entry?.source !== "./plugins/" + name || entry.description !== description || "version" in entry) {
-      throw new Error("Invalid marketplace entry for " + name);
+  if (fs.readdirSync(path.join(root, "plugins")).join() !== name) throw new Error("Unexpected plugin");
+  const entry = market.plugins.find(item => item.name === name);
+  if (entry?.source !== "./plugins/" + name || entry.description !== description || "version" in entry) {
+    throw new Error("Invalid marketplace entry for " + name);
+  }
+  const dest = path.join(root, entry.source);
+  const requirePath = (file) => {
+    const absolute = path.resolve(dest, file);
+    if (!absolute.startsWith(dest + path.sep) || !fs.existsSync(absolute)) throw new Error("Invalid plugin path: " + file);
+  };
+  for (const file of [claude, codex]) {
+    const manifest = json(dest, file);
+    if (manifest.name !== name || manifest.version !== version || manifest.description !== description) {
+      throw new Error("Invalid name, version or description in " + name + "/" + file);
     }
-    const dest = path.join(root, entry.source);
-    const requirePath = (file) => {
-      const absolute = path.resolve(dest, file);
-      if (!absolute.startsWith(dest + path.sep) || !fs.existsSync(absolute)) throw new Error("Invalid plugin path: " + file);
-    };
-    for (const file of [claude, codex]) {
-      const manifest = json(dest, file);
-      if (manifest.name !== name || manifest.version !== version || manifest.description !== description) {
-        throw new Error("Invalid name, version or description in " + name + "/" + file);
-      }
-      if (file === codex && JSON.stringify(manifest.hooks) !== "{}") throw new Error("Unexpected Codex hooks");
-      for (const value of Object.values(manifest).flat()) {
-        if (typeof value === "string" && value.startsWith("./")) requirePath(value);
-      }
-      requirePath(path.join(manifest.skills, name, "SKILL.md"));
+    if (file === codex && JSON.stringify(manifest.hooks) !== "{}") throw new Error("Unexpected Codex hooks");
+    for (const value of Object.values(manifest).flat()) {
+      if (typeof value === "string" && value.startsWith("./")) requirePath(value);
     }
-    if (fs.readdirSync(path.join(dest, "skills")).join() !== name) throw new Error("Unexpected skill in " + name);
-    for (const agent of agents) requirePath("agents/" + agent + ".md");
-    for (const group of Object.values(json(dest, "hooks/hooks.json").hooks).flat()) {
-      for (const { command } of group.hooks) {
-        const match = /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/([^"]+)"$/.exec(command);
-        if (!match) throw new Error("Unexpected hook command: " + command);
-        requirePath(match[1]);
-      }
+    requirePath(path.join(manifest.skills, name, "SKILL.md"));
+  }
+  if (fs.readdirSync(path.join(dest, "skills")).join() !== name) throw new Error("Unexpected skill in " + name);
+  if (fs.readdirSync(path.join(dest, "agents")).join() !== "step.md") throw new Error("Unexpected agent in " + name);
+  for (const file of ["agents/step.md", "shared/scripts/route.mjs", "shared/policy.json", "shared/codex-policy.json",
+    "shared/rules/top.md", "skills/grandmaster/policy.json", "skills/grandmaster/scripts/chain.mjs"]) requirePath(file);
+  for (const group of Object.values(json(dest, "hooks/hooks.json").hooks).flat()) {
+    for (const { command } of group.hooks) {
+      const match = /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/([^"]+)"$/.exec(command);
+      if (!match) throw new Error("Unexpected hook command: " + command);
+      requirePath(match[1]);
     }
   }
   return version;

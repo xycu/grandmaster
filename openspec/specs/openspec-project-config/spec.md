@@ -13,11 +13,11 @@ Gives every OpenSpec artifact written in this repository the project's hard rule
 - **THEN** the output reports `schemaName` `spec-driven`
 
 ### Requirement: Project context names the hard rules
-`openspec/config.yaml` SHALL hold a non-empty `context` that states each of these constraints: Node.js 24 or later with `node:` built-ins only and no npm dependencies; prompt rules in GIVEN/WHEN/THEN form with exactly one bold RFC 2119 keyword (ADR-004); Conventional Commits for commit subjects; `context/archive/` is never edited; routing decisions only in `route.mjs` (with the modules it imports under `scripts/`) and `policy.json`.
+`openspec/config.yaml` SHALL identify Grandmaster as an OpenSpec plugin for Claude Code and Codex in `context` and state these rules: Node.js 24 or later with `node:` built-ins only and no npm dependencies; prompt rules in GIVEN/WHEN/THEN form with exactly one bold RFC 2119 keyword (ADR-004); Conventional Commits for commit subjects; `context/archive/` is never edited; routing decisions only in `route.mjs` (with the modules it imports under `scripts/`) and `policy.json`.
 
 #### Scenario: Context reaches every artifact instruction
 - **WHEN** `openspec instructions <artifact> --change "<name>" --json` runs for `proposal`, `specs`, `design` or `tasks`
-- **THEN** the output has a `context` field that names Node 24, `node:` built-ins, no npm dependencies, GIVEN/WHEN/THEN with one bold RFC 2119 keyword, Conventional Commits, `context/archive/`, `route.mjs` and `policy.json`
+- **THEN** the output has a `context` field that names Grandmaster, OpenSpec, Claude Code, Codex, Node 24, `node:` built-ins, no npm dependencies, GIVEN/WHEN/THEN with one bold RFC 2119 keyword, Conventional Commits, `context/archive/`, `route.mjs` and `policy.json`
 
 #### Scenario: Config parses without warnings
 - **WHEN** any `openspec` command reads `openspec/config.yaml`

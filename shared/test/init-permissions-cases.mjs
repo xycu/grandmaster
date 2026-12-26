@@ -17,7 +17,7 @@ export function write(file, content) {
 }
 
 export function launch(project, env, flags = []) {
-  return run(project, ["init", project.id, "--chain", project.chain ?? "10x", "--goal", "fix typo", ...flags], { env });
+  return run(project, ["init", project.id, "--chain", project.chain ?? "openspec", "--goal", "fix typo", ...flags], { env });
 }
 
 export function assertRun(result) {
@@ -74,12 +74,12 @@ if (version) {
   };
 }
 
-export function linkedProject(chain = "10x", separateGitDir = false) {
+export function linkedProject(chain = "openspec", separateGitDir = false) {
   const make = chainFixture(chain).makeProject;
   const main = make();
   const common = separateGitDir ? path.join(main.base, 'shared "Git" directory') : path.join(main.base, ".git");
   git(main, ["init", "-q", ...(separateGitDir ? ["--separate-git-dir", common] : [])]);
-  git(main, ["add", "--", chain === "openspec" ? "openspec" : "context"]);
+  git(main, ["add", "--", "openspec"]);
   git(main, ["commit", "-m", "chore: seed init fixture"]);
   const root = path.join(main.base, "work tree");
   git(main, ["worktree", "add", "-b", "init-fixture", root]);

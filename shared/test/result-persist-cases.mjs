@@ -22,8 +22,7 @@ export function start(p, chain, { env = {}, flags = [] } = {}) {
 }
 
 export function output(p, chain) {
-  if (chain === "10x") chainFixture("10x").freshPlan(p, chainFixture("10x").planText());
-  else chainFixture("openspec").writeArtifacts(p, { proposal: true, specs: 1, tasks: { open: 1 } });
+  chainFixture("openspec").writeArtifacts(p, { proposal: true, specs: 1, tasks: { open: 1 } });
 }
 
 export function nextIn(p) {

@@ -23,7 +23,6 @@ export function pluginIdentity() {
   return {
     name,
     stepAgent: `${name}:step`,
-    scoreAgent: `${name}:score`,
     claudeEnv: {
       session: prefix + "_CLAUDE_SESSION",
       agent: prefix + "_CLAUDE_AGENT",

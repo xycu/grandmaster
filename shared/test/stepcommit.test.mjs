@@ -28,8 +28,7 @@ const dropHook = (project, name) => fs.rmSync(path.join(project.base, ".git/hook
 for (const fixture of chains) {
   const { id: chain, firstStep, firstFile, changeFile, codeStep, liveRoot, writeFirstStep } = fixture;
   const { run, gw, head, repo, worktree, initIn, nextIn, freshRun } = chainRepo(fixture);
-  const tenx = chain === "10x";
-  const codeCommit = `step ${tenx ? 3 : 2} ${codeStep}`;
+  const codeCommit = `step ${2} ${codeStep}`;
   const subject = (wt) => gw(wt, ["log", "-1", "--format=%s"]);
   const count = (wt) => Number(gw(wt, ["rev-list", "--count", "HEAD"]));
   const names = (wt) => gw(wt, ["show", "--name-only", "--format=", "HEAD"]).split("\n").filter(Boolean);
@@ -285,38 +284,26 @@ for (const fixture of chains) {
   });
 
   test(`${chain}: 3.1 an isolated --archive run whose report a step commit took reports committed false when the archive pre-check fails`, { skip }, () => {
-    const main = repo({ id: tenx ? "demo" : fixture.DATED_CHANGE });
+    const main = repo({ id: fixture.DATED_CHANGE });
     const wt = worktree(main);
     // A finished isolated run that halted once (report.md written) and resumed: the step commits took every file,
     // so report.md is tracked and the folder is clean, but no pre-archive commit exists.
     const start = head(wt);
-    if (tenx) {
-      // change.md has no created line.
-      const { freshPlan: writePlan, planText, freshReview: writeReview } = fixture;
-      writePlan(wt, planText({ phases: 1, rowsPerPhase: 1, done: 1 }));
-      writeReview(wt, "plan-review", { verdict: "SOUND" });
-      writeReview(wt, "impl-review", { verdict: "APPROVED" });
-      writeLog(wt, [
-        entry(1, firstStep, { startSha: start, commit: null }), entry(2, "plan-review", { startSha: start, commit: null }),
-        entry(3, codeStep, { startSha: start, commit: null }), entry(4, "impl-review", { startSha: start, commit: null }),
-      ]);
-    } else {
-      fixture.writeVerifiedChange(wt);
-      writeLog(wt, [firstStep, codeStep, "os-verify"].map((step, i) => entry(i + 1, step, { startSha: start, commit: null })));
-      fs.mkdirSync(path.join(wt.root, fixture.archiveRoot, wt.id), { recursive: true });
-    }
+    fixture.writeVerifiedChange(wt);
+    writeLog(wt, [firstStep, codeStep, "os-verify"].map((step, i) => entry(i + 1, step, { startSha: start, commit: null })));
+    fs.mkdirSync(path.join(wt.root, fixture.archiveRoot, wt.id), { recursive: true });
     writeMetaFile(wt, { chain, id: wt.id, goal: GOAL, archive: true, isolated: true, branch: `orchestrate/${wt.id}`, startCommit: null });
     // The first done halts on the pre-check and writes report.md and meta.json; a step commit takes them by hand.
     const first = nextIn(wt);
     assert.equal(first.json.committed, false, first.stdout);
     gw(wt, ["add", "-A"]);
-    const finalStep = tenx ? "4 impl-review" : "3 os-verify";
+    const finalStep = "3 os-verify";
     gw(wt, ["commit", "-q", "-m", `chore(${wt.id}): step ${finalStep}`]);
     assert.equal(gw(wt, ["status", "--porcelain"]), "");
     const before = count(wt);
     const res = nextIn(wt);
     assert.equal(res.json.action, "halt", res.stdout);
-    assert.match(res.json.reason, tenx ? /created: YYYY-MM-DD/ : /archive_target_exists/);
+    assert.match(res.json.reason, /archive_target_exists/);
     assert.match(res.json.reason, /Nothing was committed\./);
     assert.equal(res.json.committed, false);
     assert.doesNotMatch(res.json.reason, /pre-archive commit exists/);
@@ -329,11 +316,6 @@ for (const fixture of chains) {
   // The test of "swept" (ADR-010 Amendment 1): the step commit records the paths outside the change folder it takes.
   function toImplement(wt) {
     firstDone(wt);
-    if (tenx) {
-      assert.equal(nextIn(wt).json.step, "plan-review");
-      fixture.freshReview(wt, "plan-review", { verdict: "SOUND" });
-      writeResult(wt, { status: "done", note: "reviewed" });
-    }
     const impl = nextIn(wt);
     assert.equal(impl.json.step, codeStep, impl.stdout);
   }
@@ -352,8 +334,7 @@ for (const fixture of chains) {
     fs.writeFileSync(path.join(wt.top, "src/left.js"), "export const left = 1;\n");
     gw(wt, ["mv", "src/old.js", "src/moved.js"]);
     gw(wt, ["reset", "-q"]);
-    if (tenx) fixture.freshPlan(wt, fixture.planText({ done: 1 }));
-    else fixture.writeArtifacts(wt, { tasks: { done: 1 } });
+    fixture.writeArtifacts(wt, { tasks: { done: 1 } });
     writeResult(wt, { status: "done", note: "implemented" });
   }
 

@@ -70,7 +70,15 @@ function requireSourceBuild(tree) {
 function publish(folder) {
   const version = checkBuild(folder);
   parts(version);
+  // The builder resolves files relative to this script. Verify the tag in that same checkout.
+  if (fs.realpathSync(git(["rev-parse", "--show-toplevel"])) !== path.resolve(import.meta.dirname, "..")) {
+    throw new Error("Expected the publisher's source checkout");
+  }
   const source = git(["rev-parse", "HEAD"]);
+  const tag = "refs/tags/v" + version + "^{commit}";
+  if (git(["rev-parse", "--verify", "-q", tag], {}, [0, 1]) !== source) {
+    throw new Error("Expected source commit tagged v" + version);
+  }
   const tree = snapshot(folder);
   requireSourceBuild(tree);
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -79,11 +87,6 @@ function publish(folder) {
       if (tree === git(["rev-parse", parent + "^{tree}"])) return;
       const previous = JSON.parse(git(["show", parent + ":.claude-plugin/marketplace.json"])).metadata.version;
       if (!newer(version, previous)) throw new Error("Changed build requires a version newer than " + previous);
-    }
-    const tag = "refs/tags/v" + version + "^{commit}";
-    if (git(["rev-parse", "--verify", "-q", tag], {}, [0, 1]) !== source &&
-        (parent || git(["branch", "--show-current"]) !== "main")) {
-      throw new Error("Expected source commit tagged v" + version + " or initial build from main");
     }
     const commit = git(["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
       "commit-tree", tree, ...(parent ? ["-p", parent] : []), "-m", "chore(plugins): build v" + version, "-m", "Source commit " + source]);

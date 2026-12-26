@@ -9,8 +9,8 @@ export const pluginRoot = fs.realpathSync(fileURLToPath(new URL("../../", import
 export const digest = (value) => createHash("sha256").update(value).digest("hex");
 
 export function guardRevision(root, agent) {
-  const { stepAgent, scoreAgent } = pluginIdentity();
-  if (![stepAgent, scoreAgent].includes(agent)) throw new Error("Unsupported Claude agent.");
+  const { stepAgent } = pluginIdentity();
+  if (agent !== stepAgent) throw new Error("Unsupported Claude agent.");
   return digest(["hooks/hooks.json", "shared/scripts/step-guard.mjs", "shared/scripts/plugin-identity.mjs",
     "shared/scripts/claude-hook.mjs", "shared/scripts/claude-capture-hook.mjs",
     "shared/scripts/claude-capture-data.mjs", `agents/${agent.split(":")[1]}.md`]

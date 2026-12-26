@@ -30,33 +30,23 @@ const ancestor = (wt, a, b) => spawnSync("git", ["-C", wt.top, "merge-base", "--
 const at = (file) => fs.statSync(file).mtimeMs;
 const near = (a, b) => Math.abs(a - b) < 2;
 const touch = (file, ms) => fs.utimesSync(file, ms / 1000, ms / 1000);
-const PLAN_REVIEW = (wt) => path.join(wt.changeDir, "reviews/plan-review.md");
-const IMPL_REVIEW = (wt) => path.join(wt.changeDir, "reviews/impl-review.md");
 
 for (const fixture of chains) {
   const { id: chain, firstStep, secondStep, codeStep, firstFile, changeFile, makeProject, writeFirstStep } = fixture;
   const { run, gw, head, repo, worktree, initIn, nextIn, freshRun } = chainRepo(fixture);
-  const tenx = chain === "10x";
   const CHANGE = `${fixture.liveRoot}/demo`;
   const showFile = (wt, rev, rel) => gw(wt, ["show", `${rev}:${rel}`]);
   const status = (wt) => gw(wt, ["status", "--porcelain", "--untracked-files=all"]).split("\n").filter(Boolean);
   // `git` output is trimmed, so the first line can lose the leading blank of its status code.
   const routerFile = new RegExp(`^\\S{1,2} ${CHANGE}/orchestrate/`);
   const routerOnly = (wt) => status(wt).every((line) => routerFile.test(line));
-  const codeNumber = tenx ? 3 : 2;
+  const codeNumber = 2;
   const firstPath = (wt) => path.join(wt.changeDir, firstFile);
-  const reviewPath = (wt) => tenx ? PLAN_REVIEW(wt) : path.join(wt.agentDir, "verify.md");
+  const reviewPath = (wt) => path.join(wt.agentDir, "verify.md");
 
-  function toImplement(wt, phases = 1) {
-    if (tenx) fixture.freshPlan(wt, fixture.planText({ phases, rowsPerPhase: 2 / phases }));
-    else writeFirstStep(wt, 2);
+  function toImplement(wt) {
+    writeFirstStep(wt, 2);
     writeResult(wt, { status: "done", note: "planned" });
-    if (tenx) {
-      const review = nextIn(wt);
-      assert.equal(review.json.step, "plan-review", review.stdout);
-      fixture.freshReview(wt, "plan-review", { verdict: "SOUND" });
-      writeResult(wt, { status: "done", note: "reviewed" });
-    }
     const impl = nextIn(wt);
     assert.equal(impl.json.step, codeStep, impl.stdout);
   }
@@ -76,7 +66,7 @@ for (const fixture of chains) {
     // The side ref holds the partial files; its parent is the head the step left.
     assert.ok(refExists(wt, REF(wt, 1)));
     assert.equal(showFile(wt, REF(wt, 1), "src/new.js"), "export const half = 1;");
-    assert.match(showFile(wt, REF(wt, 1), `${CHANGE}/${firstFile}`), tenx ? /## Progress/ : /## 1[.] Work/);
+    assert.match(showFile(wt, REF(wt, 1), `${CHANGE}/${firstFile}`), /## 1[.] Work/);
     assert.match(showFile(wt, REF(wt, 1), `${CHANGE}/${changeFile}`), /half-done edit/);
     assert.equal(gw(wt, ["rev-parse", `${REF(wt, 1)}^`]), start);
     assert.equal(gw(wt, ["log", "-1", "--format=%s", REF(wt, 1)]), `orchestrate: failed step 1 (${firstStep})`);
@@ -186,12 +176,11 @@ for (const fixture of chains) {
 
   test(`${chain}: 4.1 commits the failed step made itself leave the branch and stay reachable from the side ref`, { skip }, () => {
     const { wt } = freshRun();
-    toImplement(wt, 2);
+    toImplement(wt);
     const start = head(wt);
     // Phase 1 committed by the step, with its row ticked; phase 2 failed.
     fs.writeFileSync(path.join(wt.top, "a.js"), "export const a = 1;\n");
-    if (tenx) fixture.freshPlan(wt, fixture.planText({ phases: 2, done: 1 }));
-    else fixture.writeArtifacts(wt, { tasks: { done: 1, open: 1 } });
+    fixture.writeArtifacts(wt, { tasks: { done: 1, open: 1 } });
     gw(wt, ["add", "-A"]);
     gw(wt, ["commit", "-q", "-m", "feat(demo): phase 1 (p1)"]);
     const phase = head(wt);
@@ -203,7 +192,7 @@ for (const fixture of chains) {
     assert.ok(ancestor(wt, phase, REF(wt, codeNumber)), "the phase commit is an ancestor of the side ref");
     assert.equal(gw(wt, ["rev-parse", `${REF(wt, codeNumber)}^`]), phase);
     assert.equal(fs.existsSync(path.join(wt.top, "a.js")), false);
-    assert.equal(readLogEntries(wt)[codeNumber].before[tenx ? "autoDone" : "ticks"], 0);
+    assert.equal(readLogEntries(wt)[codeNumber].before["ticks"], 0);
   });
 
   test(`${chain}: 4.1 a failed first step keeps the inputs the start commit holds`, { skip }, () => {
@@ -230,13 +219,7 @@ for (const fixture of chains) {
     // The third attempt leaves partial edits and the files used to decide the next step, with known times.
     writeFirstStep(wt);
     const files = [firstPath(wt), reviewPath(wt)];
-    if (tenx) {
-      fixture.freshReview(wt, "plan-review", { verdict: "SOUND" });
-      fixture.freshReview(wt, "impl-review", { verdict: "APPROVED" });
-      files.push(IMPL_REVIEW(wt));
-    } else {
-      fixture.writeArtifacts(wt, { verify: "Verdict: FAIL\nCritical: 1\nWarnings: 0\n" });
-    }
+    fixture.writeArtifacts(wt, { verify: "Verdict: FAIL\nCritical: 1\nWarnings: 0\n" });
     const times = files.map((_, i) => Date.UTC(2026, 1, 1 + i, 10));
     files.forEach((file, i) => touch(file, times[i]));
     fs.writeFileSync(path.join(wt.top, "new.txt"), "added by attempt 3\n");
@@ -265,15 +248,19 @@ for (const fixture of chains) {
     assert.equal(readLogEntries(wt)[2].kept, REF(wt, 3));
   });
 
+  // Without an explicit rigor level, goalClass reads complexity.firstPlan after rollback.
+  function injectRouterError(wt) {
+    const override = policyFile(wt);
+    const current = JSON.parse(fs.readFileSync(override, "utf8"));
+    fs.writeFileSync(override, JSON.stringify({ ...current, complexity: null }));
+  }
+
   test(`${chain}: 4.1 a router error after the rollback undoes it: partial edits back, entry kept`, { skip }, () => {
     const { wt } = freshRun();
     toImplement(wt);
     const start = head(wt);
     fs.writeFileSync(path.join(wt.top, "partial.txt"), "partial work\n");
-    // A malformed complexity block makes the tier math throw after the rollback ran.
-    const override = policyFile(wt);
-    const current = JSON.parse(fs.readFileSync(override, "utf8"));
-    fs.writeFileSync(override, JSON.stringify({ ...current, complexity: { appliesTo: null } }));
+    injectRouterError(wt);
     writeResult(wt, { status: "failed", note: "boom" });
     const res = nextIn(wt);
     assert.equal(res.json.action, "halt", res.stdout);
@@ -345,11 +332,7 @@ for (const fixture of chains) {
         const tracked = fs.readFileSync(trackedFile, "utf8") + "partial tracked work\n";
         fs.writeFileSync(trackedFile, tracked);
         fs.writeFileSync(path.join(wt.top, "partial.txt"), "partial untracked work\n");
-        if (caller === "router-error") {
-          const override = policyFile(wt);
-          const current = JSON.parse(fs.readFileSync(override, "utf8"));
-          fs.writeFileSync(override, JSON.stringify({ ...current, complexity: { appliesTo: null } }));
-        }
+        if (caller === "router-error") injectRouterError(wt);
         const ref = REF(wt, readLogEntries(wt).at(-1).n);
         const injector = gitFailingUndo(wt, ref, start, reset);
         writeResult(wt, { status: "failed", note: "undo failure" });
@@ -425,29 +408,23 @@ for (const fixture of chains) {
   });
 
   // Each fixture leaves two timed files and an unsuccessful step that will halt after rollback.
-  // The 10x confirmation has a broken verdict. OpenSpec exhausts its attempt limit without ticking a task.
-  const [firstKey, reviewKey] = tenx ? ["plan", "planReview"] : ["tasks", "verify"];
-  const resumedReason = tenx ? /Unknown review verdict "BROKEN"/ : /os-apply failed 1 times in a row/;
+  // OpenSpec exhausts its attempt limit without ticking a task.
+  const [firstKey, reviewKey] = ["tasks", "verify"];
+  const resumedReason = /os-apply failed 1 times in a row/;
   function confirmationFixture() {
-    const limits = tenx ? { review: { confirmRounds: { standard: 1 } } } : { escalation: { maxAttemptsPerStep: 1 } };
+    const limits = { escalation: { maxAttemptsPerStep: 1 } };
     const main = repo({ policy: { ...ON, ...limits } });
     const wt = worktree(main);
     const before = [Date.parse("2026-01-01T10:00:00Z"), Date.parse("2026-01-01T11:00:00Z")];
     const left = [Date.parse("2026-02-01T10:00:00Z"), Date.parse("2026-02-01T11:00:00Z")];
     const files = [firstPath(wt), reviewPath(wt)];
     writeFirstStep(wt);
-    if (tenx) {
-      fixture.freshReview(wt, "plan-review", { verdict: "REVISE", findings: "1 critical, 0 warnings" });
-      fs.appendFileSync(files[1], "\n## Findings\n\n### F1 — Fixed\n\n- **Severity**: CRITICAL\n- **Decision**: APPLIED\n");
-    } else {
-      fixture.writeArtifacts(wt, { verify: "Verdict: FAIL\nCritical: 1\nWarnings: 0\n" });
-    }
+    fixture.writeArtifacts(wt, { verify: "Verdict: FAIL\nCritical: 1\nWarnings: 0\n" });
     files.forEach((file, i) => touch(file, before[i]));
     const first = initIn(wt, ["--rigor", "standard"]);
-    assert.equal(readLogEntries(wt).at(-1).template, tenx ? "plan-review-confirm" : "os-apply", first.stdout + first.stderr);
+    assert.equal(readLogEntries(wt).at(-1).template, "os-apply", first.stdout + first.stderr);
     const start = head(wt);
-    if (tenx) fixture.freshReview(wt, "plan-review", { verdict: "BROKEN" });
-    else fixture.writeArtifacts(wt, { verify: "BROKEN" });
+    fixture.writeArtifacts(wt, { verify: "BROKEN" });
     fs.appendFileSync(files[0], "\nedit from failed confirmation\n");
     files.forEach((file, i) => touch(file, left[i]));
     const artifact = path.join(wt.top, "partial.txt");
@@ -562,7 +539,7 @@ fs.futimesSync = (...args) => {
       const time = Date.parse("2026-04-01T10:00:00Z");
       touch(target, time);
       const refused = nextIn(wt);
-      assert.match(refused.json.reason, new RegExp(`Timestamp restoration .*${tenx ? "plan-review" : "verify"}[.]md.*${diagnostic}`));
+      assert.match(refused.json.reason, new RegExp(`Timestamp restoration .*${"verify"}[.]md.*${diagnostic}`));
       assert.ok(near(at(target), time));
       assert.deepEqual(readLogEntries(wt).at(-1), pending);
       fs.unlinkSync(files[1]);

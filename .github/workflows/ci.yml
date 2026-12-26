@@ -5,13 +5,8 @@ name: CI
 # push to main has its own concurrency group. release.yml starts from the result of this run.
 # The repository squash-merges, so the pull request title is the commit on main: pr-title.yml lints
 # it. The `commits` job lints the branch commits as hygiene, because they only appear in the squash body.
-# Runner: the TrueNAS self-hosted runner (ADR-020), except for a pull request from a fork, which
-# falls back to a GitHub-hosted runner. The repository is public. The fallback only covers an honest
-# fork PR, because a fork PR runs the workflow file of its own branch and its author can edit
-# `runs-on`. The boundary is the repository setting "Require approval for all external contributors".
-# The first step of `test` and `plugins` refuses uid 0, because ADR-020 D4 requires a non-root runner user.
-# Two shards run the repository tests in tools/test/. Six shards run the shared and skill tests from the built plugins,
-# as users get them. Each shard runs two files at a time.
+# Two repository shards and two built Grandmaster shards run on GitHub-hosted Linux.
+# Both test jobs refuse uid 0. Each shard runs two files at a time.
 # Each job stops after 15 minutes.
 on:
   pull_request:
@@ -28,7 +23,7 @@ concurrency:
 jobs:
   test:
     name: Tests and version check (${{ matrix.shard }}/${{ strategy.job-total }})
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || fromJSON('["self-hosted","linux","truenas"]') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -54,19 +49,13 @@ jobs:
         run: node tools/version-check.mjs
 
   plugins:
-    name: Test ${{ matrix.plugin }} (${{ matrix.shard }})
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || fromJSON('["self-hosted","linux","truenas"]') }}
+    name: Test Grandmaster (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { plugin: 10x-orchestrate, shard: "1/4" }
-          - { plugin: 10x-orchestrate, shard: "2/4" }
-          - { plugin: 10x-orchestrate, shard: "3/4" }
-          - { plugin: 10x-orchestrate, shard: "4/4" }
-          - { plugin: openspec-orchestrate, shard: "1/2" }
-          - { plugin: openspec-orchestrate, shard: "2/2" }
+        shard: [1, 2]
     steps:
       - name: Refuse to run as root (ADR-020)
         run: test "$(id -u)" -ne 0 || { echo "::error::the runner runs this job as uid 0; ADR-020 requires a non-root service user"; exit 1; }
@@ -74,7 +63,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
-      # Expected Linux skips, all in 10x-orchestrate.
+      # Expected Linux skips in the built copy.
       # - live: a branch with no pull request is skipped — GH_LIVE != 1.
       # - live: the real comment projection is one parseable object per line across pages — GH_LIVE != 1.
       # - real gh without a login is not authenticated — gh is absent from PATH.
@@ -82,7 +71,6 @@ jobs:
       # Required contract tool, approved CI-only npm exception. Upgrade the pin in a deliberate
       # commit after all real contract fixtures pass. Git and OpenSpec failures fail CI.
       - name: Install OpenSpec contract CLI
-        if: matrix.plugin == 'openspec-orchestrate'
         shell: bash
         env:
           OPENSPEC_TELEMETRY: "0"
@@ -103,17 +91,16 @@ jobs:
         shell: bash
         env:
           TMPDIR: ${{ runner.temp }}
-          PLUGIN: ${{ matrix.plugin }}
-          TEST_SHARD: ${{ matrix.shard }}
+          TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
           build="$(mktemp -d "$RUNNER_TEMP/plugins.XXXXXX")"
           node tools/build-plugins.mjs "$build" --with-tests
-          node --experimental-test-coverage tools/test-shards.mjs "$TEST_SHARD" --root "$build/plugins/$PLUGIN"
+          node --experimental-test-coverage tools/test-shards.mjs "$TEST_SHARD" --root "$build/plugins/grandmaster"
 
   commits:
     name: Conventional Commits
     if: github.event_name == 'pull_request'
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || fromJSON('["self-hosted","linux","truenas"]') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0

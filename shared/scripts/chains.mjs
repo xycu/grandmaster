@@ -26,16 +26,17 @@ export function runStateDir(changeDir) {
 export const DATED_ID = /^\d{4}-\d{2}-\d{2}-/;
 const dated = (name, id) => DATED_ID.test(name) && name.slice(11) === id;
 export const CHAINS = [
-  { id: "10x", skill: "10x-orchestrate", liveRoot: "context/changes", archiveRoot: "context/archive",
-    policyFile: "context/foundation/orchestrate-policy.json", isArchiveName: dated },
-  { id: "openspec", skill: "openspec-orchestrate", liveRoot: "openspec/changes", archiveRoot: "openspec/changes/archive",
+  { id: "10x", liveRoot: "context/changes", archiveRoot: "context/archive",
+    isArchiveName: dated },
+  { id: "openspec", skill: "grandmaster", liveRoot: "openspec/changes", archiveRoot: "openspec/changes/archive",
     policyFile: "openspec/orchestrate-policy.json",
     isArchiveName: (name, id) => dated(name, id) || (DATED_ID.test(id) && name === id) },
 ];
-export const DEFAULT_CHAIN = CHAINS[0].id;
+// Legacy records omitted the 10x identity. It is still first in the publication lock order.
+export const LEGACY_CHAIN = "10x";
+export const DEFAULT_CHAIN = "openspec";
 export const CHAIN_IDS = CHAINS.map(({ id }) => id);
-export const CHAIN_DIRS = Object.fromEntries(CHAINS.map(({ id, skill }) => [id, path.resolve(SHARED_DIR, "../skills", skill)]));
-export const SKILL_DIR = CHAIN_DIRS[DEFAULT_CHAIN];
+export const SKILL_DIR = path.resolve(SHARED_DIR, "../skills", chainInfo().skill);
 
 export function chainInfo(id = DEFAULT_CHAIN) {
   const info = CHAINS.find(chain => chain.id === id);
@@ -43,36 +44,28 @@ export function chainInfo(id = DEFAULT_CHAIN) {
   return info;
 }
 
-const present = id => fs.lstatSync(CHAIN_DIRS[id], { throwIfNoEntry: false });
-
-// Only an absent skill is optional. A broken install must still report its policy error.
 export function installedLayers() {
-  return [SHARED_DIR, ...CHAIN_IDS.filter(present).map(id => CHAIN_DIRS[id])];
+  return [SHARED_DIR, SKILL_DIR];
 }
 
 export function pluginPolicyFiles() {
   return installedLayers().map(dir => path.join(dir, "policy.json"));
 }
 
-// The merged policy may contain templates from every installed chain.
 // Only entry points await imports. Downstream readers stay synchronous.
-const loaded = new Map();
-export async function loadChains(selected) {
-  if (selected !== undefined) chainInfo(selected);
-  for (const id of CHAIN_IDS) {
-    if (loaded.has(id) || !present(id)) continue;
-    const file = path.join(CHAIN_DIRS[id], "scripts/chain.mjs");
-    loaded.set(id, await import(pathToFileURL(file)));
-  }
-  if (selected !== undefined) return chainModule(selected);
+let loaded;
+export async function loadChains(selected = DEFAULT_CHAIN) {
+  if (selected !== DEFAULT_CHAIN) throw new Error("Only OpenSpec is supported.");
+  const file = path.join(SKILL_DIR, "scripts/chain.mjs");
+  loaded ??= await import(pathToFileURL(file));
+  return loaded;
 }
 
 export function chainModule(id = DEFAULT_CHAIN) {
-  const mod = loaded.get(id);
-  if (!mod) throw new Error(`Chain ${id} is not installed. Nothing was written.`);
-  return mod;
+  if (!loaded || id !== DEFAULT_CHAIN) throw new Error(`Chain ${id} is not installed. Nothing was written.`);
+  return loaded;
 }
 
 export function installedChains() {
-  return loaded.values();
+  return loaded ? [loaded] : [];
 }

@@ -3,7 +3,7 @@
 // decides the step. The orchestrator never picks a model itself.
 //
 // Usage (run from the project root):
-//   node route.mjs init   <change-id> [--goal "<text>"] [--rigor lean|standard|thorough] [--archive] [--chrome [false]] [--pr-comment [false]]   # Chrome is on unless --chrome false
+//   node route.mjs init   <change-id> [--goal "<text>"] [--rigor lean|standard|thorough] [--archive] [--pr-comment [false]]
 //   node route.mjs next   <change-id> [--agent-id <id>]   # consumes the pending result
 //   node route.mjs risk   <change-id>        # read-only: churn hot paths, plan hits, diff hits
 //   node route.mjs status <change-id> [--report]   # --report (re)writes orchestrate/report.md
@@ -11,11 +11,10 @@
 //   node route.mjs compare <change-id> --baseline <dir> [--routed <dir>] [--format md] [--unpinned]   # read-only: usage of a routed run against a baseline run
 //                                      # --unpinned: the baseline is a routed run too (scorer off), for the scorer A/B
 //   node route.mjs usage  <change-id> <n> (--usage-file <path> | --tokens N [--tool-uses N] [--duration-ms N])   # late usage
-//   Every command takes --chain 10x|openspec. Without it, a run whose openspec/changes/<id>/orchestrate/meta.json
-//   (or that of its archive folder) holds chain "openspec" is an OpenSpec run; any other run is 10x.
+//   Every command accepts --chain openspec. It is the only supported workflow.
 //
 // Policy and rules are layered across shared/ and the installed skill folders.
-import { CHAINS, CHAIN_IDS, DEFAULT_CHAIN, STATE_DIR, OLD_STATE_DIR, chainInfo, chainModule, loadChains, oldRunHalt, runStateDir } from "./chains.mjs";
+import { LEGACY_CHAIN, DEFAULT_CHAIN, STATE_DIR, OLD_STATE_DIR, chainInfo, chainModule, loadChains, oldRunHalt, runStateDir } from "./chains.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -23,13 +22,13 @@ import { normalizeAccounting, cleanInvocation, claudePathId, claudeCaptureSuppor
 import {
   ROOT, ID_RE, out, parseFlags, loadPolicy, policyProblems, archiveDirs, archiveRoot, isArchiveName, guardArchived, paths, readLog, executed,
   inspectMeta, readMeta, writeLog, writeFileAtomic, cleanupStateTemps, isFailure, budgetSteps, isObject, rigorLevels, maxLevel, resolveRigor, SHA_RE, runGit, gitOut,
-  ignoredProbePaths, measureRisk, riskMeasured, halt, acquireRunLock, priceTable, loadPrices, estimateCost, roundUsd,
+  ignoredProbePaths, measureRisk, halt, acquireRunLock, priceTable, loadPrices, estimateCost, roundUsd,
   providerOf, hostOf, selectionProblem, providersByStep, stepPolicy, dispatchTarget, claudeDispatchBinding,
   prCommentField,
 } from "./state.mjs";
 import { tierFor, render } from "./steps.mjs";
 import {
-  writeReport, lessonLimits, finishRun, endRun, attachResult, promptText, checkPrompts, promptProblem, artifactsLine, dispatchAgent,
+  writeReport, finishRun, endRun, attachResult, promptText, checkPrompts, promptProblem, dispatchAgent,
   advisorOn, neutralRetry, neutralPending, cleanUsage, dispatchProblem, ruleTail, checkRules, prepareHandoff, publishHandoff, cleanupHandoff,
 } from "./flow.mjs";
 import {
@@ -37,7 +36,7 @@ import {
   isolationOn, isolationCheck, worktreeLine, startCommit, stepCommit, resumeTimes, rollback, undoRollback,
   archiveDone, lateUsagePrecheck, lateUsageCommit,
 } from "./isolation.mjs";
-import { oldRunAt } from "./run-identity.mjs";
+import { foreignRunProblem, oldRunAt } from "./run-identity.mjs";
 import { initPermissionWarnings } from "./init-permissions.mjs";
 import { initUsageWarning, claudeUsagePreflight } from "./init-usage.mjs";
 
@@ -75,7 +74,7 @@ async function next(id, policy, chain, validatedLog = null, agentId) {
   guardArchived(p, id);
   const missing = mod.changeProblem(p, id, "next");
   if (missing) halt(missing);
-  const meta = mutationMeta(p) ?? { id, goal: "", ...(chain === DEFAULT_CHAIN ? {} : { chain }) };
+  const meta = mutationMeta(p) ?? { id, goal: "", chain };
   const adapter = hostOf(meta) === "claude" ? await import("./claude-usage.mjs").catch(() => null) : null;
   if (isolationOn(policy) && meta.isolated !== true) {
     halt("isolation.require is on and meta.json does not record an isolated run. Run init first, in the run worktree. Nothing was written.");
@@ -127,7 +126,7 @@ async function next(id, policy, chain, validatedLog = null, agentId) {
 
   const planNow = (!rb && recovery?.plan) || mod.planSummary(p);
   const risk = planNow.exists ? measureRisk(p, meta, log, policy) : null;
-  const { level, changed } = resolveRigor(meta, log, policy, planNow, risk);
+  const { level, changed } = resolveRigor(meta, log, policy, risk);
   // A policy, prompt or agent edit since the record adds its section to provenance.drift; meta.json is written only then.
   const drifted = recordDrift(meta, policy);
   if (changed || drifted) writeFileAtomic(p.meta, JSON.stringify(meta, null, 2) + "\n");
@@ -143,31 +142,7 @@ async function next(id, policy, chain, validatedLog = null, agentId) {
 
   const budget = Math.max(1, policy.limits.maxTotalSteps + (policy.rigor.budgetDelta?.[level] ?? 0));
 
-  // decide() may skip a step: log the skip and ask again. A step is skipped at most once per call, because a
-  // logged skip marks it handled; a second skip of the same step is a router bug and halts. Different steps may
-  // skip in turn (the three pre-plan gates can all close), and step names are finite, so the loop ends.
-  const skippedNow = new Set();
-  const loggedBefore = log.length;
-  let d;
-  for (;;) {
-    d = mod.decide(p, log, policy, meta, { level, risk, justFailedReview });
-    if (!d.skip) break;
-    if (skippedNow.has(d.skip.step)) {
-      return end({ action: "halt", reason: "Router error: skip loop", steps: executed(log).length });
-    }
-    skippedNow.add(d.skip.step);
-    log.push({
-      skipped: true,
-      step: d.skip.step,
-      reason: d.skip.reason,
-      rigor: level,
-      risk: d.skip.risk,
-      score: d.skip.score,
-      afterN: executed(log).length,
-      at: Date.now(),
-    });
-    writeLog(p.log, log);
-  }
+  const d = mod.decide(p, log, policy, meta, { level, risk, justFailedReview });
   const ran = executed(log);
   if (d.done && meta.archive === true) return archiveDone(p, id, meta, log, policy, level, d, visibility, adapter);
   if (d.halt || d.done) {
@@ -182,19 +157,12 @@ async function next(id, policy, chain, validatedLog = null, agentId) {
 
   // The budget halts only a run that still has a step to run; done and decide's own halts win (issue #87).
   if (budgetSteps(log) >= budget) {
-    // This halt decides nothing: the skips logged above are dropped, so the resumed run decides them again from the
-    // files it then finds (a logged skip would stay handled, whatever the owner changes before the resume).
-    if (log.length > loggedBefore) {
-      log.length = loggedBefore;
-      writeLog(p.log, log);
-    }
     return end({ action: "halt", reason: `Step budget ${budget} spent.${reviewDiagnostic}` });
   }
 
   const plan = mod.planSummary(p);
-  const riskClear = riskMeasured(risk) && risk.hits.length === 0;
   const selected = stepPolicy(policy, meta, d.step, d.template);
-  const { tier, fails, simple, cheap, tierWhy, scoreShift: shifted } = tierFor(d, ran, selected, plan, meta, level, { log, riskClear });
+  const { tier, fails, simple, cheap, tierWhy } = tierFor(d, ran, selected, plan, meta, level);
   if (fails >= policy.escalation.maxAttemptsPerStep) {
     return end({ action: "halt", reason: `${d.step} failed ${fails} times in a row. Last note: ${ran[ran.length - 1]?.result?.note ?? "none"}${reviewDiagnostic ? "." + reviewDiagnostic : ""}` });
   }
@@ -209,13 +177,7 @@ async function next(id, policy, chain, validatedLog = null, agentId) {
   const template = mod.finalTemplate(d, target, meta);
   const unsupported = dispatchProblem(policy, target, d.step, template);
   if (unsupported) return end({ action: "halt", reason: unsupported, steps: ran.length });
-  const vars = {
-    id, goal: meta.goal, verdict: d.verdict ?? "", artifacts: artifactsLine(p, policy),
-    unproven: "none", browserRows: "none",
-    lessonMax: String(lessonLimits(policy).maxCandidates), lessonChars: String(lessonLimits(policy).maxChars),
-    ...mod.promptVars(p, policy, template, d),
-    findings: d.findings ?? "",
-  };
+  const vars = { id, goal: meta.goal, findings: d.findings ?? "" };
   // The working-directory rules of an isolated run (meta.isolated), the rendered template (the step defaults), then the
   // advisor rules for a listed template (advisor.enabled), then the rule tail (ADR-023): the chain defaults, the generic
   // defaults (prompts.suffix), the always-true step and chain files and rules/top.md last.
@@ -254,8 +216,7 @@ async function next(id, policy, chain, validatedLog = null, agentId) {
   mod.beforeStep(entry, p, policy, d, plan, meta);
   if (agent) entry.agent = agent; // the selected Claude agent type, retained for exact neutral replay
   if (advisor) entry.advisor = true; // the prompt carried the advisor rules (advisor.enabled); no consult is verified
-  if (shifted) entry.scoreShift = shifted;
-  if (cheap) entry.cheap = true; // the first-attempt drop survived the score shift, the clamp and the floor
+  if (cheap) entry.cheap = true; // the first-attempt drop survived the clamp and the floor
   // The exact prompt, kept only while the step is pending, so a neutral rerun returns it unchanged; attachResult drops it.
   entry.pendingPrompt = prompt;
   if (policy.prompts.byFile === true) prepareHandoff(p, entry);
@@ -710,7 +671,7 @@ function usageCommand(id, rest, flags, policy, chain, meta) {
   // Arguments first, before anything is read. <n> directly follows the change id; a flag there is no step number.
   const rawN = rest[0];
   if (typeof rawN !== "string" || !/^[1-9]\d*$/.test(rawN) || !Number.isSafeInteger(Number(rawN))) {
-    refuse("Usage: route.mjs usage <change-id> <n> (--usage-file <path> | --tokens N [--tool-uses N] [--duration-ms N]) [--chain 10x|openspec]; <n> is the step number, a positive integer that directly follows the change id.");
+    refuse("Usage: route.mjs usage <change-id> <n> (--usage-file <path> | --tokens N [--tool-uses N] [--duration-ms N]) [--chain openspec]; <n> is the step number, a positive integer that directly follows the change id.");
   }
   const n = Number(rawN);
   const structured = flags["usage-file"] !== undefined;
@@ -790,7 +751,7 @@ function usageCommand(id, rest, flags, policy, chain, meta) {
   }
   const base = { action: "usage", attached: true, n, step: entry.step, usage, ...(evidence ? { usageEvidence: evidence } : {}) };
   const ended = isObject(meta.outcome);
-  // The archive state: the run is done, started with --archive, and the folder is committed for /10x-archive. Everything
+  // The archive state: the run is done, started with --archive, and the folder is committed for OpenSpec archive. Everything
   // is checked before the first write, because the write dirties the folder and only a commit cleans it again.
   const archiveState = ended && meta.outcome.action === "done" && meta.archive === true;
   if (archiveState) {
@@ -841,63 +802,51 @@ function usageCommand(id, rest, flags, policy, chain, meta) {
 
 // ---- chain ----------------------------------------------------------------
 
-// A live explicit identity takes precedence. An archived one may claim a
-// name only when the default chain has neither a live nor an archived change.
-// Use the table alone here, including when a skill has been uninstalled.
-function storedChain(id, allowDamaged) {
-  const local = chainInfo();
-  const live = info => path.join(ROOT, info.liveRoot, id);
-  const meta = change => path.join(change, STATE_DIR, "meta.json");
-  const defaultRun = fs.existsSync(meta(live(local)));
-  for (const info of CHAINS) {
-    if (info.id === DEFAULT_CHAIN) continue;
-    const owns = file => (allowDamaged ? inspectMeta(file).meta : readMeta(file, null))?.chain === info.id;
-    if (fs.existsSync(live(info))) {
-      return { chain: owns(meta(live(info))) ? info.id : null, live: true, defaultRun };
-    }
-    if (fs.existsSync(live(local)) || archiveDirs(id).length) continue;
-    if (archiveDirs(id, info.id).some(name => owns(path.join(runStateDir(path.join(ROOT, info.archiveRoot, name)), "meta.json")))) {
-      return { chain: info.id, live: false, defaultRun };
-    }
-  }
-  return { chain: null, live: false, defaultRun };
-}
-
-// The chain of this command. A --chain that contradicts the stored chain halts. Without the flag the stored chain
-// applies, else 10x. init without the flag halts on a live OpenSpec run; on a name only an archived OpenSpec run
-// holds it resolves to openspec, so the archive guard halts it as archived.
+// Read ownership independently of the executable chain. A foreign archive alone
+// never reserves a new OpenSpec name. Inspect damaged state for diagnostic reads.
 function resolveChain(cmd, id, flags) {
-  const allowDamaged = flags.chain !== undefined && flags.chain !== DEFAULT_CHAIN && (cmd === "verify-archive" || (cmd === "status" && !flags.report));
-  const stored = storedChain(id, allowDamaged);
-  if (flags.chain === undefined) {
-    if (cmd === "init" && stored.chain !== null && stored.live) {
-      halt(`Change ${id} is an OpenSpec run: openspec/changes/${id}/${STATE_DIR}/meta.json holds chain "openspec". A 10x init does not apply; resume it with --chain openspec. Nothing was written.`);
+  const local = chainInfo();
+  const live = path.join(ROOT, local.liveRoot, id);
+  const archive = archiveDirs(id, local.id);
+  const foreignArchives = archiveDirs(id, LEGACY_CHAIN);
+  const diagnostic = cmd === "verify-archive" || (cmd === "status" && !flags.report);
+  const owner = dir => {
+    const file = path.join(dir, "meta.json");
+    const meta = diagnostic ? inspectMeta(file).meta : readMeta(file, null);
+    if (!meta) return null;
+    const chain = meta.chain ?? LEGACY_CHAIN;
+    if (chain !== local.id) halt(`Saved run at ${file} belongs to ${chain}, not OpenSpec. Nothing was written.`);
+    return chain;
+  };
+  const conflict = foreignRunProblem(ROOT, id);
+  if (conflict) halt(conflict);
+  // When the only recorded history is foreign, keep local missing-change and archive diagnostics.
+  if (!fs.existsSync(live) && !archive.length && foreignArchives.length) return local.id;
+  if (fs.existsSync(live)) owner(path.join(live, STATE_DIR));
+  else if (archive.length) {
+    const selected = cmd === "verify-archive" && typeof flags.path === "string" ? flags.path.replace(/^\.\//, "").replace(/\/$/, "") : null;
+    for (const name of archive) {
+      if (selected === null || selected === local.archiveRoot + "/" + name) owner(runStateDir(path.join(ROOT, local.archiveRoot, name)));
     }
-    return stored.chain ?? DEFAULT_CHAIN;
   }
-  if (stored.chain !== null && flags.chain !== stored.chain) {
-    halt(`Change ${id} is an OpenSpec run (its ${STATE_DIR}/meta.json holds chain "openspec"), so --chain ${flags.chain} does not apply. Drop --chain or pass --chain openspec.`);
-  }
-  if (flags.chain !== DEFAULT_CHAIN && stored.chain === null && stored.defaultRun) {
-    halt(`Change ${id} is a 10x run (context/changes/${id}/${STATE_DIR}/meta.json exists), so --chain openspec does not apply. Drop --chain or pass --chain 10x. Nothing was written.`);
-  }
-  return flags.chain;
+  return local.id;
 }
 
 // ---- main -----------------------------------------------------------------
 
 // The flags init reads; any other flag halts it.
-const INIT_FLAGS = ["goal", "rigor", "archive", "chrome", "chain", "host", "provider-mode", "pr-comment"];
+const INIT_FLAGS = ["goal", "rigor", "archive", "chain", "host", "provider-mode", "pr-comment"];
 
 async function main() {
   const [cmd, id, ...rest] = process.argv.slice(2);
   if (!cmd || !id || !/^[a-z0-9][a-z0-9-]*$/.test(id)) {
-    halt("Usage: route.mjs next <change-id> [--agent-id <id>] | init|status|risk <change-id> [--goal text] [--rigor level] [--host claude|codex] [--provider-mode claude|codex|split] [--archive] [--chrome [false]] [--pr-comment [false]] [--report] | usage <change-id> <n> (--usage-file <path> | --tokens N [--tool-uses N] [--duration-ms N]) | verify-archive <change-id> [--path <p>] | compare <change-id> --baseline <dir> [--routed <dir>] [--format md] [--unpinned]; every command takes [--chain 10x|openspec]");
+    halt("Usage: route.mjs next <change-id> [--agent-id <id>] | init|status|risk <change-id> [--goal text] [--rigor level] [--host claude|codex] [--provider-mode claude|codex|split] [--archive] [--pr-comment [false]] [--report] | usage <change-id> <n> (--usage-file <path> | --tokens N [--tool-uses N] [--duration-ms N]) | verify-archive <change-id> [--path <p>] | compare <change-id> --baseline <dir> [--routed <dir>] [--format md] [--unpinned]; every command takes [--chain openspec]");
   }
-  const flags = parseFlags(rest, ["goal"]);
+  let flags;
+  try { flags = parseFlags(rest, ["goal"]); } catch (error) { halt(error.message); }
   // --chain is checked before anything is read.
-  if (flags.chain !== undefined && !CHAIN_IDS.includes(flags.chain)) {
-    halt(`Invalid --chain ${flags.chain === true ? "(no value)" : flags.chain}. Use one of: ${CHAIN_IDS.join(", ")}.`);
+  if (flags.chain !== undefined && flags.chain !== DEFAULT_CHAIN) {
+    halt(`Invalid --chain ${flags.chain === true ? "(no value)" : flags.chain}. Use one of: ${DEFAULT_CHAIN}.`);
   }
   if (cmd === "init" && !ID_RE.test(id)) {
     halt(`Change id ${id} exceeds the maximum of 100 characters for init. Nothing was written.`);
@@ -920,7 +869,7 @@ async function main() {
   // The chain owns the path of the project policy, so it is resolved first. verify-archive reads files only.
   const chain = resolveChain(cmd, id, flags);
   const policy = cmd === "verify-archive" ? null : loadPolicy(chain);
-  try { await loadChains(flags.chain); } catch (error) { halt(error.message); }
+  try { await loadChains(chain); } catch (error) { halt(error.message); }
   // A malformed cap, ladder or tier halts before the chain, the run lock or any write.
   if (["init", "next", "usage"].includes(cmd)) {
     const bad = policyProblems(policy, false, chain) ?? promptProblem(policy, chain) ?? ruleProblem(policy);
@@ -946,14 +895,6 @@ async function main() {
       if (flags.archive === true || flags.archive === "true") archive = true;
       else if (flags.archive === "false") archive = false;
       else halt(`Invalid --archive ${flags.archive}. Use --archive, --archive true or --archive false.`);
-    }
-    // --chrome is checked before anything is written, like --archive: a bare flag or "true" stores true, "false" stores false.
-    // Chrome is on by default, so only a stored false turns the Chrome rules off; a resume without the flag keeps the value.
-    let chrome;
-    if (flags.chrome !== undefined) {
-      if (flags.chrome === true || flags.chrome === "true") chrome = true;
-      else if (flags.chrome === "false") chrome = false;
-      else halt(`Invalid --chrome ${flags.chrome}. Use --chrome, --chrome true or --chrome false.`);
     }
     let prComment;
     if (flags["pr-comment"] !== undefined) {
@@ -1024,10 +965,8 @@ async function main() {
     const meta = { ...prev, id, goal, host, ...(existing ? {} : { providerMode: selection.providerMode }) };
     if (!isObject(prev.rigor)) delete meta.rigor;
     if (archive !== undefined) meta.archive = archive;
-    if (chrome !== undefined) meta.chrome = chrome;
     if (prComment !== undefined) meta.prComment = prComment;
-    // Only an OpenSpec run carries a chain key; a 10x meta.json stays as it was.
-    if (chain !== DEFAULT_CHAIN) meta.chain = chain;
+    meta.chain = chain;
     if (branch !== null && fresh) { meta.isolated = true; meta.branch = branch; }
     if (flags.rigor !== undefined) {
       // On resume --rigor can raise the requested level, never lower it.
@@ -1059,7 +998,7 @@ async function main() {
   } else if (cmd === "risk") {
     riskCommand(id, policy, chain);
   } else if (cmd === "usage") {
-    const stored = mutationMeta(paths(id, policy, chain)) ?? { id, goal: "" };
+    const stored = mutationMeta(paths(id, policy, chain)) ?? { id, goal: "", chain };
     const bad = selectionProblem(policy, stored, false);
     if (bad) halt(bad);
     usageCommand(id, rest, flags, policy, chain, stored);

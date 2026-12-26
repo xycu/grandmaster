@@ -16,7 +16,7 @@ export function runIn(project, args, options = {}) {
 
 export function seed(project, chain, meta = {}) {
   writeLog(project, [entry(1, chainFixture(chain).firstStep)]);
-  writeMetaFile(project, { id: project.id, goal: GOAL, ...(chain === "openspec" ? { chain } : {}), ...meta });
+  writeMetaFile(project, { id: project.id, goal: GOAL, chain, ...meta });
   return project;
 }
 
@@ -64,7 +64,7 @@ export function isolatedProject(chain) {
   git(main, ["worktree", "add", "-q", "-b", "orchestrate/demo", root]);
   const changeDir = path.join(root, path.relative(main.root, main.changeDir));
   return { ...main, root, changeDir, agentDir: path.join(changeDir, "orchestrate"),
-    planFile: chain === "openspec" ? null : path.join(changeDir, "plan.md") };
+    planFile: null };
 }
 
 // Fault injection stays in a disposable CLI wrapper, with the real router as the normal entry point.

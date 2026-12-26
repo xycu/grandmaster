@@ -1,5 +1,5 @@
 import { pluginIdentity } from "./plugin-identity.mjs";
-import { CHAIN_DIRS, SHARED_DIR, SKILL_DIR, DEFAULT_CHAIN, chainInfo, chainModule, installedChains } from "./chains.mjs";
+import { SHARED_DIR, SKILL_DIR, DEFAULT_CHAIN, LEGACY_CHAIN, chainInfo, chainModule } from "./chains.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -68,7 +68,7 @@ function buildReport(id, meta, fullLog) {
   const outcome = o ? `${o.action}${o.reason ? ` - ${oneLine(o.reason)}` : ""}` : "not ended";
   const tokens = (e) => (typeof e.usage?.totalTokens === "number" ? e.usage.totalTokens : null);
   // The cost estimate, only when the merged policy prices a model; without prices the report is as before.
-  const prices = loadPrices(meta.chain ?? DEFAULT_CHAIN);
+  const prices = loadPrices(meta.chain ?? LEGACY_CHAIN);
   const cost = prices ? estimateCost(log, prices) : null;
   const rows = log.map((e) => {
     const shown = e.result ? (e.ok ? "ok" : e.fallback ? "fallback" : "failed") : "-";
@@ -369,7 +369,7 @@ export function neutralRetry(p, id, meta, log, policy, visibility = {}, adapter)
     });
   }
   if (meta.providerMode && visibility.providersByStep) {
-    const templates = policy.splitProviders[meta.chain ?? DEFAULT_CHAIN].hostTemplates;
+    const templates = policy.splitProviders[meta.chain ?? LEGACY_CHAIN].hostTemplates;
     const role = templates[last.template] === last.step ? last.template : last.step;
     visibility.providersByStep[role] = providerOf(last);
   }
@@ -414,7 +414,7 @@ const NEEDS_HUMAN_MAX = 300;
 function cleanSignals(raw, policy, step, mod) {
   if (!isObject(raw)) return null;
   const clean = {};
-  if (step !== mod.advisoryStep && typeof raw.rigor === "string" && rigorLevels(policy).includes(raw.rigor)) clean.rigor = raw.rigor;
+  if (typeof raw.rigor === "string" && rigorLevels(policy).includes(raw.rigor)) clean.rigor = raw.rigor;
   if (raw.needsHuman === true) clean.needsHuman = "The subagent asked for a human (no reason given).";
   else if (typeof raw.needsHuman === "string") {
     const text = raw.needsHuman.replace(/\s+/g, " ").trim().slice(0, NEEDS_HUMAN_MAX);
@@ -487,7 +487,7 @@ export function attachResult(p, log, policy, { id, chain, meta, agentId, adapter
 
 // ---- prompt text ------------------------------------------------------------
 
-// @prompts/<file>.md (under this skill) or @<skill>/prompts/<file>.md (under another skill folder of this plugin).
+// @prompts/<file>.md (under this skill) or @<skill>/prompts/<file>.md (under the same skill folder).
 // The skill name has no dot or slash, so no reference leaves the plugin's skills/ folder.
 const PROMPT_REF = /^@(?:([a-z0-9][a-z0-9-]*)\/)?prompts\/([A-Za-z0-9._-]+\.md)$/;
 const isPromptRef = (part) => part.startsWith("@prompts/") || /^@[a-z0-9][a-z0-9-]*\/prompts\//.test(part);
@@ -505,8 +505,8 @@ export function promptText(policy, template) {
     if (!isPromptRef(part)) return part;
     const ref = PROMPT_REF.exec(part);
     if (!ref) throw new Error(`policy.prompts.${template} has a bad reference ${part}`);
-    const dir = ref[1] ? path.resolve(SKILL_DIR, "..", ref[1]) : SKILL_DIR;
-    for (const root of dir === SKILL_DIR ? [dir, SHARED_DIR] : [dir]) {
+    if (ref[1] && ref[1] !== chainInfo().skill) throw new Error(`policy.prompts.${template} refers to ${part}, which cannot be read`);
+    for (const root of ref[1] ? [SKILL_DIR] : [SKILL_DIR, SHARED_DIR]) {
       try {
         return fs.readFileSync(path.join(root, "prompts", ref[2]), "utf8").trim();
       } catch (error) {
@@ -539,7 +539,7 @@ export function checkPrompts(policy, dirs = RULE_DIRS) {
 // ---- rule levels (ADR-023) ------------------------------------------------------
 
 // Always-true files use fixed paths outside policy. Tests can supply a scratch layout.
-export const RULE_DIRS = { shared: SHARED_DIR, ...CHAIN_DIRS };
+export const RULE_DIRS = { shared: SHARED_DIR, [DEFAULT_CHAIN]: SKILL_DIR };
 const RULE_STEP = /^[a-z0-9][a-z0-9-]*$/;
 
 // The trimmed text of a rule file. A missing optional file reads as "". A missing top.md, or any file that exists but
@@ -555,7 +555,7 @@ function ruleFile(dirs, file, required = false) {
 
 const stepRuleFile = (dirs, chain, step) => (typeof step === "string" && RULE_STEP.test(step) ? path.join(dirs[chain], "rules/steps", `${step}.md`) : null);
 
-// Reads every rule file the router may append, for every step of policy.steps and both chains. Throws like ruleFile.
+// Reads every rule file the router may append, for every step of policy.steps. Throws like ruleFile.
 export function checkRules(policy, dirs = RULE_DIRS) {
   ruleFile(dirs, path.join(dirs.shared, "rules/top.md"), true);
   for (const chain of Object.keys(dirs)) {
@@ -608,30 +608,6 @@ export function promptProblem(policy, chain) {
   return null;
 }
 
-const LESSON_DEFAULTS = { maxCandidates: 3, maxChars: 200 };
-
-// The two lesson limits; a value that is not a positive safe integer reads as the default.
-export function lessonLimits(policy) {
-  const cfg = isObject(policy?.lessons) ? policy.lessons : {};
-  const pick = (key) => (Number.isSafeInteger(cfg[key]) && cfg[key] > 0 ? cfg[key] : LESSON_DEFAULTS[key]);
-  return { maxCandidates: pick("maxCandidates"), maxChars: pick("maxChars") };
-}
-
-// The upstream artifacts of preplan.artifacts that exist in the change folder, as a prompt line, else "".
-// Paths are project-relative, in the order of first appearance in the map.
-export function artifactsLine(p, policy) {
-  const map = policy.preplan?.artifacts;
-  if (!isObject(map)) return "";
-  const found = [];
-  for (const file of Object.values(map)) {
-    if (typeof file !== "string" || !/^[A-Za-z0-9._-]+$/.test(file) || found.includes(file)) continue;
-    if (fs.existsSync(path.join(p.change, file))) found.push(file);
-  }
-  if (!found.length) return "";
-  const rel = found.map((file) => path.relative(ROOT, path.join(p.change, file)).split(path.sep).join("/"));
-  return `\nUpstream artifacts (read each fully before planning): ${rel.join(", ")}`;
-}
-
 // ---- restricted step agents -------------------------------------------------------
 
 // The opt-in restricted agent type for a step: the value of agents.steps.<step> when agents.restricted is
@@ -662,11 +638,7 @@ export function advisorOn(policy, template) {
   if (!isObject(c) || c.enabled !== true) return false;
   const list = c.templates;
   if (!Array.isArray(list) || !list.every((t) => typeof t === "string")) return false;
-  if (list.includes(template)) return true;
-  for (const mod of installedChains()) {
-    if (list.includes(mod.advisorAliases[template])) return true;
-  }
-  return false;
+  return list.includes(template);
 }
 
 // Native Claude capabilities cannot be honored by an OpenAI child; never silently drop the opt-in.

@@ -12,7 +12,6 @@ const OLD = /agent-smith|AGENT_SMITH|Agent Smith|10x-pipeline|openspec-pipeline|
 
 // Whole files and folders (with a final slash).
 const PLACES = {
-  "CHANGELOG.md": "history of the releases",
   "context/archive/": "closed changes, read-only",
   // One entry for all changes, because each folder moves to the archive one day.
   "context/changes/": "dated records of changes, and the open run of version 1",
@@ -30,7 +29,6 @@ const PLACES = {
 
 // Single lines. Each text matches exactly one line of its file.
 const LINES = {
-  ".claude-plugin/marketplace.json": ['"agent-smith": "10x-orchestrate"'],
   "shared/scripts/chains.mjs": [
     "Version 1 called it agent-smith.",
     'OLD_STATE_DIR = "agent-smith"',
@@ -43,10 +41,7 @@ const LINES = {
   "shared/scripts/step-guard.mjs": ["(?:orchestrate|agent-smith)"],
   "shared/test/README.md": ["| `old-runs.test.mjs` |"],
   "shared/test/step-guard.test.mjs": ["git update-ref refs/agent-smith/run/failed-1 HEAD"],
-  // Published records and hashes depend on these two labels.
-  "tools/live-kpi-diagnostics.mjs": ['"agent-smith/live-kpi/diagnostics-v1"'],
-  "tools/live-kpi.mjs": ['"agent-smith/live-kpi/toolkit-v1\\0"'],
-  "tools/test/repository-files.test.mjs": ["marketplace.renames, {", "inside a directory `agent-smith`"],
+  "tools/test/repository-files.test.mjs": ["inside a directory `agent-smith`"],
 };
 
 // Only the upgrade section, and elsewhere a link to it or into an archive.
@@ -104,4 +99,15 @@ test("the guard finds an old name outside the upgrade section and a line entry t
     "[a](context/archive/x-openspec-pipeline/plan.md)", "`skills/${chain}-pipeline`"].join("\n");
   assert.deepEqual(upgradeProblems(text), [2, 7]);
   assert.deepEqual(lineProblems("a = 'agent-smith'\nb = 'AGENT_SMITH'", ["a =", "c ="]), { problems: [2], unused: ["c ="] });
+});
+
+test("active guides leave the former plugin name in the 2.0.x handoff and historical links", () => {
+  for (const file of [...UPGRADE, "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE",
+    "openspec/config.yaml", "shared/test/README.md", "tools/test/README.md", "skills/grandmaster/test/README.md"]) {
+    const text = read(file);
+    assert.doesNotMatch(text, /--chain 10x|10xDevs|live-kpi|self-hosted|TrueNAS/, file);
+    const current = text.replace(/^## Moving from OpenSpec 2\.0\.x\n[\s\S]*?(?=^## )/m, "")
+      .replace(/https:\/\/github\.com\/xycu\/10x-orchestrate\/(?:issues\/\d+|blob\/main\/context\/archive\/[^)\s]+)/g, "");
+    assert.doesNotMatch(current, /(?:10x|openspec)-orchestrate/, file);
+  }
 });

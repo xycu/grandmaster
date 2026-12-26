@@ -20,8 +20,8 @@ after(() => {
 const FLAGS = ["--tokens", "1200"];
 
 function setup(project, extra = []) {
-  writeLog(project, [entry(1, "plan")]);
-  writeMetaFile(project, { id: "demo", goal: "fix typo", rigor: { level: "standard" } });
+  writeLog(project, [entry(1, "os-propose")]);
+  writeMetaFile(project, { id: "demo", chain: "openspec", goal: "fix typo", rigor: { level: "standard" } });
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "lock-")));
   lockDirs.push(tmp);
   const lock = path.join(tmp, path.basename(runLockPath(project.agentDir)));

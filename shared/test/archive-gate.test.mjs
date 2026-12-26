@@ -12,7 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const SKILLS = Object.fromEntries(chains.map(({ id, skill }) => [id, `skills/${skill}/SKILL.md`]));
 
 function read(rel) {
-  const override = rel === SKILLS["10x"] ? process.env.SKILL_PATH : process.env.OPENSPEC_SKILL_PATH;
+  const override = process.env.OPENSPEC_SKILL_PATH;
   return fs.readFileSync(override || path.join(ROOT, rel), "utf8");
 }
 

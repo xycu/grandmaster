@@ -44,7 +44,7 @@ for (const fixture of chains) {
   test(`${chain}: a leftover policy stops every command that needs a policy, also beside the new file`, () => {
     for (const both of [false, true]) {
       const project = makeProject();
-      seedRun(project, [entry(1, fixture.firstStep, { result: undefined, ok: undefined })], chain === "10x" ? {} : { chain });
+      seedRun(project, [entry(1, fixture.firstStep, { result: undefined, ok: undefined })], { chain });
       if (!both) fs.unlinkSync(policyFile(project));
       // A file that does not parse is a leftover too.
       writeOld(project.root, "{ nope");
@@ -94,7 +94,7 @@ for (const fixture of chains) {
     const q = setupFixture(chain, "apps/widget", true);
     const meta = path.join(q.root, relChange(chain), "orchestrate/meta.json");
     fs.mkdirSync(path.dirname(meta), { recursive: true });
-    fs.writeFileSync(meta, JSON.stringify({ id: "demo", isolated: true, branch: "orchestrate/demo", ...(chain === "10x" ? {} : { chain }) }));
+    fs.writeFileSync(meta, JSON.stringify({ id: "demo", isolated: true, branch: "orchestrate/demo", chain }));
     fs.writeFileSync(policyFile(q), JSON.stringify({ isolation: { require: false } }));
     git(q, ["checkout", "-qb", "orchestrate/demo"]);
     git(q, ["add", "--", inBranch(q, liveRoot), inBranch(q, policyPath)]);

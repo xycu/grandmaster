@@ -75,14 +75,32 @@ test("only a created release passes its own tag to the plugin workflow", () => {
       tag: \${{ needs.release-please.outputs.tag_name }}`);
 });
 
-test("plugin publishing serializes tagged releases and manual main builds on a hosted runner", () => {
+test("Grandmaster starts its own release history at the split and keeps unprefixed version tags", () => {
+  const config = JSON.parse(fs.readFileSync(new URL("../../release-please-config.json", import.meta.url)));
+  assert.equal(config["bootstrap-sha"], "c6bc1b55cf36787eeda72ba034fbeb24e8733f41");
+  const pkg = config.packages["."];
+  assert.equal(pkg["package-name"], "grandmaster");
+  assert.equal(pkg["release-type"], "simple");
+  assert.equal(pkg["include-component-in-tag"], false);
+  assert.ok(release.includes("config-file: release-please-config.json"));
+  assert.ok(release.includes("manifest-file: .release-please-manifest.json"));
+  const changelog = fs.readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8");
+  assert.ok(changelog.includes("https://github.com/xycu/10x-orchestrate/blob/v2.0.1/CHANGELOG.md"));
+});
+
+test("plugin publishing serializes tagged releases and manual retries on a hosted runner", () => {
   const workflow = read("publish-plugins.yml");
   assert.match(workflow, /workflow_call:\n    inputs:\n      tag:\n        type: string\n        required: true/);
-  assert.match(workflow, /workflow_dispatch:\n    inputs:\n      tag:[^]*?required: false/);
+  assert.match(workflow, /workflow_dispatch:\n    inputs:\n      tag:[^]*?required: true/);
   assert.match(workflow, /permissions:\n  contents: write\n\nconcurrency:\n  group: publish-plugins\n  queue: max\n  cancel-in-progress: false/);
   assert.match(workflow, /if: github.ref == 'refs\/heads\/main'\n    runs-on: ubuntu-latest/);
-  assert.ok(workflow.includes('test "$GITHUB_EVENT_NAME" = workflow_dispatch'));
-  assert.ok(workflow.includes("ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || 'refs/heads/main' }}"));
+  assert.ok(workflow.includes("TAG: ${{ inputs.tag }}"));
+  const validate = workflow.indexOf('[[ "$TAG" =~ ^v');
+  const checkout = workflow.indexOf("ref: refs/tags/${{ inputs.tag }}");
+  const manifest = workflow.indexOf('require("./.release-please-manifest.json")["."]');
+  const match = workflow.indexOf('test "$TAG" = "v$version"');
+  const build = workflow.indexOf("node tools/build-plugins.mjs");
+  assert.ok(0 <= validate && validate < checkout && checkout < manifest && manifest < match && match < build);
   assert.match(workflow, /fetch-depth: 0/);
   assert.match(workflow, /node tools\/build-plugins.mjs "\$RUNNER_TEMP\/plugins"\n      - run: node tools\/publish-plugins.mjs "\$RUNNER_TEMP\/plugins"/);
 });

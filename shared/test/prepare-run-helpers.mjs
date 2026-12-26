@@ -10,7 +10,7 @@ import { run, git, gitEnv, gitInit, policyFile } from "./helpers.mjs";
 export const PREPARE_RUN = fileURLToPath(new URL("../scripts/prepare-run.mjs", import.meta.url));
 export const REAL_GIT = spawnSync("which", ["git"], { encoding: "utf8" }).stdout.trim();
 export const relChange = (chain) => `${chainFixture(chain).liveRoot}/demo`;
-export const PROJECT_POLICY = "context/foundation/orchestrate-policy.json";
+export const PROJECT_POLICY = "openspec/orchestrate-policy.json";
 
 export function commitProjectFiles(p, files) {
   for (const [relative, contents] of Object.entries(files)) {
@@ -74,7 +74,7 @@ export function fixture(chain = chains[0].id, nest = null, committed = false) {
   gitInit(p);
   git(p, ["add", "--", path.relative(p.base, policyFile(p)),
     path.relative(p.base, path.join(p.root, "tracked.txt"))]);
-  if (chain === "openspec") git(p, ["add", "--", path.relative(p.base, path.join(p.root, "openspec/config.yaml"))]);
+  git(p, ["add", "--", path.relative(p.base, path.join(p.root, "openspec/config.yaml"))]);
   if (committed) git(p, ["add", "--", path.relative(p.base, p.changeDir)]);
   git(p, ["commit", "-qm", "fixture"]);
   return p;

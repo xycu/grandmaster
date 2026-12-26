@@ -1,5 +1,5 @@
 // Read launcher-bound or independently authorized native evidence without writing run state.
-import { chainModule, CHAIN_IDS, loadChains } from "./chains.mjs";
+import { chainModule, DEFAULT_CHAIN, loadChains } from "./chains.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -14,7 +14,7 @@ export { CLAUDE_USAGE_LIMITS } from "./claude-capture-data.mjs";
 
 function routerDescription(router) {
   if (!object(router) || !/^[a-z0-9][a-z0-9-]*$/.test(router.change ?? "")
-      || !CHAIN_IDS.includes(router.chain) || !/^[a-z0-9][a-z0-9-]*$/.test(router.step ?? "")) fail("missing-identity");
+      || router.chain !== DEFAULT_CHAIN || !/^[a-z0-9][a-z0-9-]*$/.test(router.step ?? "")) fail("missing-identity");
   if (router.step === chainModule(router.chain).archiveStep) {
     if (router.n != null) fail("missing-identity");
     return `orchestrate ${router.change} archive`;
@@ -438,7 +438,7 @@ async function main() {
     clearTimeout(timer);
     let descriptor;
     try { descriptor = JSON.parse(input); } catch { fail("invalid-json"); }
-    await loadChains(CHAIN_IDS.includes(descriptor?.router?.chain) ? descriptor.router.chain : undefined);
+    await loadChains(descriptor?.router?.chain);
     const args = process.argv.slice(2);
     let agentId;
     if (args.length) {

@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { cleanupAll, run, git, gitEnv } from "./helpers.mjs";
 import {
-  REAL_GIT, relChange, fixture, fixtureRemote, setup, wrapper, commitProjectFiles,
+  PREPARE_RUN, REAL_GIT, relChange, fixture, fixtureRemote, setup, wrapper, commitProjectFiles,
   projectTools, launchSetup,
 } from "./prepare-run-helpers.mjs";
 import { chains, chainFixture } from "./chains.mjs";
@@ -17,7 +17,16 @@ import {
 
 after(cleanupAll);
 
-const otherChains = (chain) => chains.map(({ id }) => id).filter((id) => id !== chain);
+test("setup defaults to OpenSpec and refuses a retired selector before writes", () => {
+  const p = fixture("openspec");
+  const before = originalState(p);
+  const bad = run(p, ["demo", "--chain", "10x"], { script: PREPARE_RUN, env: gitEnv(p) });
+  assert.equal(bad.status, 2, bad.stdout + bad.stderr);
+  assert.deepEqual(originalState(p), before);
+  const automatic = setup(p, { args: ["demo"] });
+  assert.equal(automatic.reason, null, JSON.stringify(automatic));
+  assert.equal(automatic.branch, "orchestrate/demo");
+});
 
 // Refusal inside another change's run worktree: names both ids, no runRoot, nothing written.
 function assertOtherChange(p, args, started, owner) {
@@ -123,7 +132,7 @@ for (const { id: chain } of chains) {
     assert.match(fs.readFileSync(path.join(out.runRoot, relChange(chain), "change.md"), "utf8"), /change_id: demo/);
   });
 
-  test(`${chain}: unrelated linked branch, detached HEAD and other-chain metadata follow later cases`, () => {
+  test(`${chain}: unrelated linked branch and detached HEAD follow later cases`, () => {
     const p = fixture(chain, null, true);
     const wt = linked(p, "feature/demo");
     const currentLock = path.join(p.base, ".git/orchestrate-setup-feature%2Fdemo.lock");
@@ -133,11 +142,19 @@ for (const { id: chain } of chains) {
     const q = fixture(chain, null, true);
     git(q, ["checkout", "--detach", "-q"]);
     success(q, "created");
+  });
+
+  test("setup refuses live foreign metadata with either selector and leaves the source untouched", () => {
     const r = fixture(chain);
-    const other = path.join(r.root, chain === "10x" ? "openspec/changes/demo" : "context/changes/demo", "orchestrate");
+    const other = path.join(r.root, "context/changes/demo", "orchestrate");
     fs.mkdirSync(other, { recursive: true });
     fs.writeFileSync(path.join(other, "meta.json"), "{}");
-    success(r, "created");
+    const before = originalState(r);
+    for (const args of [["demo"], ["demo", "--chain", "openspec"]]) {
+      assert.match(setup(r, { args }).reason, /is a 10x run/);
+      assert.deepEqual(originalState(r), before);
+      assert.equal(fs.existsSync(setupRecord(r)), false);
+    }
   });
 
   test(`${chain}: prepare then real init runs from the isolated root; no-op router behavior survives`, () => {
@@ -348,10 +365,17 @@ for (const { id: chain } of chains) {
     });
     assert.equal(fs.existsSync(setupRecord(p, "lock")), false);
 
+    for (const chain of ["10x", undefined]) {
+      const foreign = JSON.stringify({ ...JSON.parse(intent), chain });
+      fs.writeFileSync(pending, foreign);
+      assert.match(setup(p).reason, /Pending 10x setup belongs/);
+      assert.equal(fs.readFileSync(pending, "utf8"), foreign);
+    }
+    fs.writeFileSync(pending, intent);
     const stillBroken = setup(p);
     assert.match(stillBroken.reason, /Copy source and destination types differ/);
     assert.equal(stillBroken.copied, false);
-    for (const caller of [{ ...p, root: runRoot }, { ...p, root: p.base }, ...otherChains(chain).map((other) => ({ ...p, chain: other }))]) {
+    for (const caller of [{ ...p, root: runRoot }, { ...p, root: p.base }]) {
       const refused = setup(caller);
       assert.match(refused.reason, /original project root/);
       assert.ok(refused.reason.includes(p.root), refused.reason);
@@ -401,7 +425,7 @@ for (const { id: chain } of chains) {
       await waitFor(w.signal);
       const top = path.join(p.root, ".claude/worktrees/orchestrate-demo");
       assert.equal(fs.existsSync(path.join(top, "apps/widget", relChange(chain), "change.md")), false);
-      for (const caller of [p, { ...p, root: path.join(top, "apps/widget") }, ...otherChains(chain).map((other) => ({ ...p, root: top, chain: other }))]) {
+      for (const caller of [p, { ...p, root: path.join(top, "apps/widget") }, { ...p, root: top }]) {
         assert.match(setup(caller).reason, /Setup lock exists.*inspect/);
       }
       fs.writeFileSync(w.release, "continue");
@@ -518,7 +542,7 @@ for (const { id: chain } of chains) {
     const orphan = git(p, ["commit-tree", git(p, ["rev-parse", "HEAD^{tree}"]), "-m", "unreachable start"]);
     for (const patch of [{ startCommit: undefined }, { startCommit: null }, { startCommit: "HEAD" },
       { startCommit: "a".repeat(40) }, { startCommit: orphan }, { isolated: false },
-      { branch: "orchestrate/other" }, { chain: chain === "10x" ? "openspec" : "10x" }, { outcome: { action: "halt" } }]) {
+      { branch: "orchestrate/other" }, { chain: "10x" }, { outcome: { action: "halt" } }]) {
       fs.writeFileSync(file, JSON.stringify({ ...meta, ...patch }));
       const out = cleanup(p, saved);
       assert.equal(out.status, 0, out.stderr);
@@ -659,7 +683,7 @@ fs.${method} = function(file, ...args) {
 function savedIdentity(p, branch, patch = {}) {
   const dir = path.join(p.root, relChange(p.chain), "orchestrate");
   fs.mkdirSync(dir, { recursive: true });
-  const meta = { id: "demo", isolated: true, branch, ...(p.chain === "openspec" ? { chain: "openspec" } : {}), ...patch };
+  const meta = { id: "demo", isolated: true, branch, chain: p.chain, ...patch };
   fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta));
   return path.join(dir, "meta.json");
 }
@@ -673,7 +697,7 @@ for (const { id: chain } of chains) {
       assert.equal(saved.branch, "codex/demo");
       assert.equal(res.json.action, "run", res.stdout);
       assert.equal(meta.branch, "codex/demo");
-      assert.equal(meta.chain ?? "10x", chain);
+      assert.equal(meta.chain, chain);
       const before = snapshot(file);
       const input = fs.readFileSync(path.join(p.changeDir, "change.md"));
       assert.deepEqual(cleanSuccess(p, saved).left, []);
@@ -780,7 +804,7 @@ for (const { id: chain } of chains) {
     const selected = linked(p, "codex/demo-saved", "selected fallback");
     savedIdentity(selected, "codex/demo-saved");
     const other = linked(p, "codex/demo-other", "other chain");
-    savedIdentity(other, "codex/demo-other", { chain: chain === "10x" ? "openspec" : "10x" });
+    savedIdentity(other, "codex/demo-other", { chain: "10x" });
     const nested = linked(p, "codex/demo-nested", "other project");
     const elsewhere = { ...nested, root: path.join(nested.top, "another/project") };
     savedIdentity(elsewhere, "codex/demo-nested");
@@ -793,7 +817,7 @@ for (const { id: chain } of chains) {
     const p = fixture(chain, null, true);
     configurePrefix(p);
     const selected = linked(p, "codex/demo");
-    for (const patch of [{ id: "wrong" }, { chain: chain === "10x" ? "openspec" : "10x" },
+    for (const patch of [{ id: "wrong" }, { chain: "10x" }, { chain: undefined },
       { branch: "codex/another" }, { isolated: false }, { branch: null }]) {
       const file = savedIdentity(selected, "codex/demo", patch);
       const before = snapshot(file);
@@ -827,7 +851,7 @@ for (const { id: chain } of chains) {
     const logFile = path.join(p.changeDir, "orchestrate/run.jsonl");
     const meta = JSON.parse(fs.readFileSync(metaFile));
     assert.equal(meta.id, "demo");
-    assert.equal(meta.chain ?? "10x", chain);
+    assert.equal(meta.chain, chain);
     assert.equal(Object.hasOwn(meta, "isolated"), false);
     assert.equal(Object.hasOwn(meta, "branch"), false);
     const beforeMeta = snapshot(metaFile);

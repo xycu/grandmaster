@@ -4,7 +4,7 @@
 // It never merges, never reviews, never force-pushes, never deletes a branch, worktree or ref and never writes git config.
 // Prints exactly one JSON object and exits 0 for every runtime outcome; exit 2 is for usage errors only.
 // Plain node: built-ins and standalone helpers only; no router module.
-import { chainInfo, CHAIN_IDS, DEFAULT_CHAIN, OLD_STATE_DIR, STATE_DIR, loadChains, oldRunHalt } from "./chains.mjs";
+import { chainInfo, DEFAULT_CHAIN, OLD_STATE_DIR, STATE_DIR, loadChains, oldRunHalt } from "./chains.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -13,7 +13,7 @@ import {
 import { readIsolationPolicy, isolationEnabled, runBranch, oldRunAt, readRunIdentity, validateRunIdentity } from "./run-identity.mjs";
 import { gitOperationProblem } from "./git-operation.mjs";
 
-const USAGE = "usage: node open-pr.mjs <change-id> [--chain 10x|openspec] [--report <path>] [--remote <name>] [--base <branch>] [--draft] [--timeout-ms <n>]";
+const USAGE = "usage: node open-pr.mjs <change-id> [--chain openspec] [--report <path>] [--remote <name>] [--base <branch>] [--draft] [--timeout-ms <n>]";
 const REMOTE_RE = /^[A-Za-z0-9._][A-Za-z0-9._-]*$/;
 const BRANCH_RE = /^[A-Za-z0-9._][A-Za-z0-9._/-]*$/;
 const GIT_TIMEOUT_MS = 120000;
@@ -56,7 +56,7 @@ function parseArgs(argv) {
       const value = argv[++i];
       if (value === undefined) throw new UsageError(`${a} needs a value`);
       if (a === "--chain") {
-        if (!CHAIN_IDS.includes(value)) throw new UsageError("--chain must be 10x or openspec");
+        if (value !== DEFAULT_CHAIN) throw new UsageError("--chain must be openspec");
         opts.chain = value;
       } else if (a === "--report") {
         opts.report = value;

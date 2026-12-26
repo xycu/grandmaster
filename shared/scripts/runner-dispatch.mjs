@@ -1,11 +1,12 @@
 // Both external transports consume the exact dispatch retained by the router under its run lock.
-import { chainModule, DEFAULT_CHAIN, STATE_DIR } from "./chains.mjs";
+import { chainModule, LEGACY_CHAIN, STATE_DIR } from "./chains.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import {
   ROOT, archiveDirs, paths, readMeta, readLog, executed, hostOf, providerOf,
   selectionProblem, isObject, guardedStat, loadPolicy, policyProblems, PERMISSIONS_NAME_RE,
 } from "./state.mjs";
+import { foreignRunProblem } from "./run-identity.mjs";
 import { advisorOn, dispatchProblem, promptFilePath } from "./flow.mjs";
 import { archiveDescriptor, matchesHeadlessGuard } from "./isolation.mjs";
 
@@ -31,7 +32,8 @@ export function validateAction(action, id, chain, provider, preflight) {
   if (action.change !== id || action.chain !== chain || typeof action.root !== "string"
     || fs.realpathSync(action.root) !== fs.realpathSync(ROOT)) refuse("Action belongs to another change, chain or run root.");
   const p = paths(id, policy, chain);
-  // Inspect only the selected chain. An archived name in the other chain cannot claim this live run.
+  const conflict = foreignRunProblem(ROOT, id);
+  if (conflict) refuse(conflict);
   if (!fs.existsSync(p.change)) {
     refuse(archiveDirs(id, chain).length ? "This change has already moved to its archive." : "The run's change folder is missing.");
   }
@@ -41,7 +43,7 @@ export function validateAction(action, id, chain, provider, preflight) {
   if (fs.realpathSync(p.dir) !== path.join(fs.realpathSync(p.change), STATE_DIR)
     || !guardedStat(p.meta, p.change) || !guardedStat(p.log, p.change)) refuse("Run state must be regular files inside this change.");
   const meta = readMeta(p.meta, null);
-  if (!meta || meta.id !== id || (meta.chain ?? DEFAULT_CHAIN) !== chain || hostOf(meta) !== action.host) {
+  if (!meta || meta.id !== id || (meta.chain ?? LEGACY_CHAIN) !== chain || hostOf(meta) !== action.host) {
     refuse("Action does not match the stored run identity and host.");
   }
   if (provider === "claude" && hostOf(meta) !== "codex") refuse("Native Claude actions belong to the Claude host.");
