@@ -12,7 +12,6 @@ const OLD = /agent-smith|AGENT_SMITH|Agent Smith|10x-pipeline|openspec-pipeline|
 
 // Whole files and folders (with a final slash).
 const PLACES = {
-  "CHANGELOG.md": "history of the releases",
   "context/archive/": "closed changes, read-only",
   // One entry for all changes, because each folder moves to the archive one day.
   "context/changes/": "dated records of changes, and the open run of version 1",

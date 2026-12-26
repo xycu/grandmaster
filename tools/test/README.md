@@ -27,7 +27,7 @@ Add the quoted repository-relative path as a key in `tools/test-durations.json` 
 | `both-skills.test.mjs` | Grandmaster prompt and policy isolation, rule provenance, unsupported selectors, damaged state and sibling archives |
 | `build-plugins.test.mjs` | Reproducible marketplace builds, plugin identities, test inclusion and rejection of invalid output |
 | `codex-rules.test.mjs` | `.codex/rules/project.rules` refuses `git push` and every `gh` form by a table checked with an in-test prefix evaluator and, when Codex is installed, with `codex execpolicy check`; no `gh` or `git push` allow remains |
-| `publish-plugins.test.mjs` | First publication, retries, release tags, version checks and competing updates against a local bare remote |
+| `publish-plugins.test.mjs` | Exact tags in the source checkout for first publication and retries, version checks and competing updates against a local bare remote |
 | `repository-files.test.mjs` | Repository checks moved from skill tests, covering ADRs, project settings, contributor and user guides, marketplace metadata and commit lint |
 | `no-recursive-delete.test.mjs` | The repository ban on recursive or forced directory removal and the always-true cleanup rules |
 | `rule-files.test.mjs` | Rule forms and placeholder validation for Grandmaster and shared resources |
@@ -42,6 +42,6 @@ Add the quoted repository-relative path as a key in `tools/test-durations.json` 
 | `test-shards.test.mjs` | The tests each job selects, duration balancing, deterministic assignments including a new file without a timing, invalid shard arguments, runner order, coverage reporting and failure exit status |
 | `commit-lint.test.mjs` | `tools/commit-lint.mjs`: accepted and rejected subjects (no `Merge ` exemption), range mode with a real merge commit, title mode, CLI exit codes |
 | `pr-title-workflow.test.mjs` | `.github/workflows/pr-title.yml` as text: the four `types`, no `pull_request_target`, concurrency group by PR number, title passed through `env:`, name not `CI`; `ci.yml` has no `edited` (ADR-008, Amendment 2) |
-| `release-gate.test.mjs` | a release needs a green CI run of `main`; CI concurrency, release outputs and the hosted publication workflow (ADR-008, Amendments 1 and 5) |
+| `release-gate.test.mjs` | Grandmaster bootstrap, green CI on the current `main` push, CI concurrency, release outputs and tagged publication on hosted runners |
 | `version-check.test.mjs` | `tools/version-check.mjs`: four version fields equal and valid SemVer, no `version` in a marketplace plugin entry, exact description equality and invalid/missing description diagnostics |
 | `workflow-pins.test.mjs` | `tools/workflow-pins.mjs` and its run on this repository: every remote action is pinned to a 40-hex SHA with a version comment, so a tag reference fails the suite. To bump an action, replace the SHA and the version comment together |
