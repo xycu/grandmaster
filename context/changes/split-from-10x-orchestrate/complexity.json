@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "factors": {
+    "ambiguity": { "score": 1, "evidence": "change.md Scope and Done when fix the outcome; open details (live KPI workflow kept or not, which copied context and ADR files stay) each have one obvious answer to decide in the plan" },
+    "novelty": { "score": 1, "evidence": "change.md Scope: rename of the existing openspec-orchestrate skill, plugin and catalog, and removal of the 10x chain; both patterns already exist in the repo (skills/openspec-orchestrate, tools/build-plugins.mjs)" },
+    "coupling": { "score": 3, "evidence": "change.md Scope: plugin manifests, marketplace catalog, release-please config, plugin publication and CI form a public interface and shared data format with many consumers; the 10x chain is wired through shared/scripts/route.mjs and chains.mjs" },
+    "discovery": { "score": 2, "evidence": "change.md names README, AGENTS.md, CONTRIBUTING.md, docs/REFERENCE.md and workflows, but about 177 files outside context/ mention 10x and skills/10x-orchestrate has 89 files, some locations not named" },
+    "volume": { "score": 3, "evidence": "change.md Scope: removal of the 10x skill, agent, prompts, rules, tests, build paths and docs plus a rename across both plugins; well over 10 files of mechanical work" },
+    "verification": { "score": 2, "evidence": "the suite in shared/test and tools/test covers the router; CI and release from this repository (Done when: a release installs from xycu/grandmaster on Claude Code and Codex) need a new harness part or a manual check" }
+  },
+  "unknowns": [
+    "Whether the live KPI workflow (.github/workflows/live-kpi.yml) stays, and what replaces the self-hosted runner",
+    "Which copied context/ and ADR files stay in this repository",
+    "Whether the Codex install path can be verified without the other repository"
+  ],
+  "confidence": "medium"
+}
