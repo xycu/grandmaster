@@ -7,7 +7,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cleanupAll, run, writeResult, readLogEntries, readMetaFile, readReportFile, ruleTail } from "../../../shared/test/helpers.mjs";
+import {
+  cleanupAll, run, writeResult, readLogEntries, readMetaFile, readReportFile, ruleTail, entry, seedRun,
+} from "../../../shared/test/helpers.mjs";
 import { makeOpenspecProject, writeArtifacts, writeVerify, initOpenspec } from "./openspec-helpers.mjs";
 import { pluginPolicy } from "../../../shared/scripts/state.mjs";
 import { loadChains } from "../../../shared/scripts/chains.mjs";
@@ -411,6 +413,80 @@ test("the tierWhy of the first os-propose starts with base 5", () => {
   const project = makeOpenspecProject();
   initOpenspec(project, GOAL);
   assert.match(readLogEntries(project)[0].tierWhy, /^base 5/);
+});
+
+// tierFor on a policy whose first attempt drops one tier for os-apply. The shipped policy lists no template.
+const tierAt = ({ step = "os-apply", log = [], policy = {}, meta = {}, level = "standard", bump = 0 } = {}) => tierFor(
+  { step, bump },
+  log,
+  {
+    ...POLICY,
+    escalation: { ...POLICY.escalation, firstAttempt: { drop: 1, fromRungs: null, templates: ["os-apply"], ...policy.firstAttempt } },
+    steps: { ...POLICY.steps, [step]: { ...POLICY.steps[step], ...policy.step } },
+  },
+  { hasProgress: true, phases: 0, rows: 0 },
+  { goal: GOAL, chain: "openspec", isolated: true, ...meta },
+  level,
+);
+const failedApply = entry(1, "os-apply", { ok: false, verified: false, result: { status: "failed", note: "red" } });
+
+test("escalation.firstAttempt drops the first attempt of a listed template in an isolated run only", () => {
+  const first = tierAt();
+  assert.deepEqual([first.tier, first.cheap], [2, true]);
+  assert.match(first.tierWhy, /^base 3, -1 first attempt/);
+  for (const [label, options] of [
+    ["not isolated", { meta: { isolated: false } }],
+    ["template not listed", { policy: { firstAttempt: { templates: [] } } }],
+    ["drop 0", { policy: { firstAttempt: { drop: 0 } } }],
+    ["rung not listed", { policy: { firstAttempt: { fromRungs: [{ model: "opus", effort: "medium" }] } } }],
+  ]) {
+    const kept = tierAt(options);
+    assert.deepEqual([kept.tier, kept.cheap], [3, false], label);
+    assert.doesNotMatch(kept.tierWhy, /first attempt/, label);
+  }
+  assert.equal(tierAt({ policy: { firstAttempt: { fromRungs: [{ model: "sonnet", effort: "high" }] } } }).tier, 2);
+  assert.deepEqual(POLICY.escalation.firstAttempt.templates, []);
+});
+
+test("the retry after a cheap attempt runs on the base tier plus the failure bump, and a later step gets no drop", () => {
+  const retry = tierAt({ log: [failedApply] });
+  assert.deepEqual([retry.tier, retry.cheap], [4, false]);
+  assert.match(retry.tierWhy, /\+1 for 1 failed attempt\(s\)/);
+  const later = tierAt({ log: [failedApply, entry(2, "os-apply")] });
+  assert.deepEqual([later.tier, later.cheap], [3, false]);
+});
+
+test("a drop that the clamp absorbs is no cheap attempt", () => {
+  const clamped = tierAt({ policy: { step: { minTier: 3 } } });
+  assert.deepEqual([clamped.tier, clamped.cheap], [3, false]);
+  assert.match(clamped.tierWhy, /-1 first attempt not applied \(clamp or floor\)/);
+});
+
+test("a failed cheap attempt changes neither the rigor level nor the step budget; an ordinary failure raises rigor", () => {
+  for (const cheap of [true, false]) {
+    const project = makeOpenspecProject(PROPOSED);
+    const failure = { ok: false, verified: false, result: { status: "failed", note: "red" }, ...(cheap ? { cheap: true } : {}) };
+    seedRun(project, [...Array.from({ length: 11 }, (_, i) => entry(i + 1, "os-apply")), entry(12, "os-apply", failure)], { goal: GOAL });
+    const res = next(project);
+    assert.equal(res.json.action, "run", res.stdout);
+    assert.equal(readMetaFile(project).rigor.level, cheap ? "lean" : "standard");
+  }
+  // Without the cheap mark the same twelve entries spend the lean budget.
+  const spent = makeOpenspecProject(PROPOSED);
+  seedRun(spent, Array.from({ length: 12 }, (_, i) => entry(i + 1, "os-apply")), { goal: GOAL });
+  assert.equal(next(spent).json.reason, "Step budget 12 spent.");
+});
+
+test("rigor.minEffort lifts an interactive step above its maxTier and leaves the other steps alone", () => {
+  const capped = { step: { minTier: 0, maxTier: 0 } };
+  for (const [level, tier, floor] of [["lean", 2, "medium"], ["standard", 3, "high"], ["thorough", 3, "high"]]) {
+    const verify = tierAt({ step: "os-verify", policy: capped, level });
+    assert.equal(verify.tier, tier, verify.tierWhy);
+    assert.match(verify.tierWhy, new RegExp(`clamped to 0, floor ${floor} \\(tier ${tier}\\)`));
+    const apply = tierAt({ policy: { ...capped, firstAttempt: { drop: 0 } }, level });
+    assert.equal(apply.tier, 0, apply.tierWhy);
+    assert.doesNotMatch(apply.tierWhy, /floor/);
+  }
 });
 
 test("with the score, manual-verify and thorough rigor on, an OpenSpec run never returns a dropped step or template", () => {

@@ -126,7 +126,7 @@ async function next(id, policy, chain, validatedLog = null, agentId) {
 
   const planNow = (!rb && recovery?.plan) || mod.planSummary(p);
   const risk = planNow.exists ? measureRisk(p, meta, log, policy) : null;
-  const { level, changed } = resolveRigor(meta, log, policy, planNow, risk);
+  const { level, changed } = resolveRigor(meta, log, policy, risk);
   // A policy, prompt or agent edit since the record adds its section to provenance.drift; meta.json is written only then.
   const drifted = recordDrift(meta, policy);
   if (changed || drifted) writeFileAtomic(p.meta, JSON.stringify(meta, null, 2) + "\n");

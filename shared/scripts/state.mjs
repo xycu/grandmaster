@@ -607,7 +607,7 @@ export function maxLevel(levels, a, b) {
 }
 
 // Every input that can set the level, as { level, by }. Inputs only raise.
-function rigorInputs(meta, log, policy, plan, risk) {
+function rigorInputs(meta, log, policy, risk) {
   const R = policy.rigor;
   const levels = rigorLevels(policy);
   const inputs = [];
@@ -620,11 +620,6 @@ function rigorInputs(meta, log, policy, plan, risk) {
     const kind = goalClass(meta.goal, policy).kind;
     add(R.fromGoal?.[kind], `goal ${kind}`);
   }
-
-  const thresholds = Array.isArray(policy.complexity?.phaseThresholds) ? policy.complexity.phaseThresholds : [];
-  const reached = plan.hasProgress ? thresholds.filter((t) => plan.phases >= t).length : 0;
-  const fromPhases = Array.isArray(R.fromPhases) ? R.fromPhases : [];
-  if (reached && fromPhases.length) add(fromPhases[Math.min(reached, fromPhases.length) - 1], `phases ${plan.phases}`);
 
   // A failed cheap first attempt is neutral for the level: the retry runs above it anyway.
   const failed = log.filter((e) => isFailure(e) && !e.cheap).length;
@@ -644,17 +639,17 @@ function rigorInputs(meta, log, policy, plan, risk) {
 
 // Resolves the level for this run: stored level, then every input, and never lower than the stored level.
 // Updates meta.rigor in place and returns the level. `changed` tells the caller to write meta.json.
-export function resolveRigor(meta, log, policy, plan, risk) {
+export function resolveRigor(meta, log, policy, risk) {
   const levels = rigorLevels(policy);
   const stored = isObject(meta.rigor) ? meta.rigor : {};
   const had = levels.includes(stored.level) ? stored.level : null;
   let level = had;
-  for (const input of rigorInputs(meta, log, policy, plan, risk)) level = level === null ? input.level : maxLevel(levels, level, input.level);
+  for (const input of rigorInputs(meta, log, policy, risk)) level = level === null ? input.level : maxLevel(levels, level, input.level);
   // No usable input (malformed override): take the second level, the cautious middle.
   if (level === null) level = levels[Math.min(1, levels.length - 1)];
   const updated = { ...stored, level };
   if (level !== had) {
-    const by = rigorInputs(meta, log, policy, plan, risk).filter((i) => i.level === level).map((i) => i.by);
+    const by = rigorInputs(meta, log, policy, risk).filter((i) => i.level === level).map((i) => i.by);
     updated.by = by.length ? by.join(", ") : "default";
   }
   const changed = JSON.stringify(updated) !== JSON.stringify(meta.rigor);

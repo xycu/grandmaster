@@ -4,13 +4,16 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   claudeEnv, cleanupAll, run, git, gitAvailable, gitEnv, gitInit, commitFiles, writeLog, writeMetaFile, readMetaFile, readLogEntries,
   readReportFile, entry, ruleTail, writeOverride, writeResult, preUpgradeDispatch,
 } from "../../../shared/test/helpers.mjs";
 import { boundClaudeFixture, collectInput } from "../../../shared/test/claude-helpers.mjs";
+import { snapshot } from "../../../shared/test/run-state-cases.mjs";
 import { DATED_CHANGE, makeOpenspecProject, writeArtifacts, writeVerify, moveToArchive } from "./openspec-helpers.mjs";
 import { pluginPolicy } from "../../../shared/scripts/state.mjs";
 import { removeTree } from "../../../shared/scripts/remove-tree.mjs";
@@ -40,8 +43,8 @@ function today() {
 
 // A finished OpenSpec run in a git repository: every task ticked, a PASS verify.md, a log that ends in a verified
 // os-verify, meta.json with chain openspec (and the archive flag unless `archive` is false), one base commit.
-function finishedRun({ id = "demo", archive = true, artifacts = TICKED, verify = PASS } = {}) {
-  const project = makeOpenspecProject({ id, ...artifacts, verify });
+function finishedRun({ id = "demo", archive = true, artifacts = TICKED, verify = PASS, policy = null, nest = null } = {}) {
+  const project = makeOpenspecProject({ id, policy, nest, ...artifacts, verify });
   writeLog(project, [entry(1, "os-apply", { template: "os-apply" }), entry(2, "os-verify", { review: { verdict: "PASS", critical: 0, warnings: 0 } })]);
   writeMetaFile(project, { id, goal: "Add a thing", chain: "openspec", ...(archive ? { archive: true } : {}) });
   gitInit(project);
@@ -52,8 +55,10 @@ function finishedRun({ id = "demo", archive = true, artifacts = TICKED, verify =
 const rel = (project) => path.relative(project.base, project.changeDir).split(path.sep).join("/");
 const nextIn = (project) => run(project, ["next", project.id], { env: gitEnv(project) });
 const commitCount = (project) => Number(git(project, ["rev-list", "--count", "HEAD"]));
-const showNames = (project) => git(project, ["show", "--name-only", "--format=", "HEAD"]).split("\n").filter(Boolean);
+const showNames = (project) => git(project, ["-c", "core.quotePath=false", "show", "--name-only", "--format=", "HEAD"]).split("\n").filter(Boolean);
 const folderStatus = (project) => git(project, ["status", "--porcelain", "--", rel(project)]);
+const blob = (project, file) => git(project, ["show", `HEAD:${rel(project)}/${file}`]);
+const onDisk = (project, file) => fs.readFileSync(path.join(project.changeDir, file), "utf8").trim();
 
 // ---- archive branch -------------------------------------------------------------
 
@@ -124,6 +129,346 @@ test("an existing archive target halts before the commit with committed false", 
   assert.equal(readMetaFile(project).outcome.action, "halt");
   assert.match(readReportFile(project), /^Archive: not run \(run halted\)$/m);
 });
+
+// ---- the guards around the pre-archive commit -------------------------------------
+
+function writeHook(project, name, script) {
+  const dir = path.join(project.base, ".git/hooks");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+}
+
+// The halt is printed by out() only: the committed report.md and meta.json are what is on disk.
+function assertFilesAsCommitted(project) {
+  assert.equal(onDisk(project, "orchestrate/report.md"), blob(project, "orchestrate/report.md"));
+  assert.equal(onDisk(project, "orchestrate/meta.json"), blob(project, "orchestrate/meta.json"));
+}
+
+test("kind A: a staged file halts before the commit and the run is written as halted", { skip: noGit }, () => {
+  const project = finishedRun();
+  fs.writeFileSync(path.join(project.base, "extra.txt"), "x\n");
+  git(project, ["add", "extra.txt"]);
+  const res = nextIn(project);
+  assert.equal(res.status, 0);
+  assert.equal(res.json.action, "halt");
+  assert.match(res.json.reason, /staged changes: extra\.txt/);
+  assert.equal(res.json.committed, false);
+  assert.equal(res.json.archive, "skipped: run halted");
+  assert.equal(readMetaFile(project).outcome.action, "halt");
+  assert.equal(commitCount(project), 1);
+  assert.match(readReportFile(project), /^Archive: not run \(run halted\)$/m);
+  assert.equal(git(project, ["diff", "--cached", "--name-only"]), "extra.txt");
+});
+
+test("a detached HEAD halts before the commit", { skip: noGit }, () => {
+  const project = finishedRun();
+  git(project, ["checkout", "-q", "--detach"]);
+  const res = nextIn(project);
+  assert.equal(res.json.action, "halt");
+  assert.match(res.json.reason, /detached/);
+  assert.equal(res.json.committed, false);
+  assert.equal(commitCount(project), 1);
+});
+
+test("a merge in progress halts before the commit", { skip: noGit }, () => {
+  const project = finishedRun();
+  fs.writeFileSync(path.join(project.base, ".git/MERGE_HEAD"), `${git(project, ["rev-parse", "HEAD"])}\n`);
+  const res = nextIn(project);
+  assert.equal(res.json.action, "halt");
+  assert.match(res.json.reason, /MERGE_HEAD/);
+  assert.equal(res.json.archive, "skipped: run halted");
+  assert.equal(commitCount(project), 1);
+});
+
+test("markerless unmerged entries halt before the archive commit", { skip: noGit }, () => {
+  const project = finishedRun();
+  const file = path.join(project.base, "conflict.txt");
+  fs.writeFileSync(file, "conflicting version\n");
+  const ours = git(project, ["rev-parse", "HEAD:README.md"]);
+  const theirs = git(project, ["hash-object", "-w", file]);
+  const conflict = spawnSync("git", ["update-index", "--index-info"], {
+    cwd: project.base, env: gitEnv(project), encoding: "utf8",
+    input: `100644 ${ours} 2\tconflict.txt\n100644 ${theirs} 3\tconflict.txt\n`,
+  });
+  assert.equal(conflict.status, 0, conflict.stderr);
+  const index = path.join(project.base, ".git/index");
+  const before = fs.readFileSync(index);
+  const res = nextIn(project);
+  assert.equal(res.json.action, "halt", res.stdout);
+  assert.match(res.json.reason, /index holds unmerged entries/);
+  assert.equal(res.json.committed, false);
+  assert.equal(res.json.archive, "skipped: run halted");
+  assert.deepEqual(fs.readFileSync(index), before);
+  assert.equal(commitCount(project), 1);
+});
+
+test("kind C: a failing pre-commit hook halts with its output, nothing staged, outcome stays done", { skip: noGit }, () => {
+  const project = finishedRun();
+  writeHook(project, "pre-commit", "echo 'hook says no' >&2\nexit 1");
+  const res = nextIn(project);
+  assert.equal(res.status, 0);
+  assert.equal(res.json.action, "halt");
+  assert.match(res.json.reason, /git commit failed: .*hook says no/);
+  assert.match(res.json.reason, /Nothing was committed/);
+  assert.equal(res.json.committed, false);
+  assert.equal(res.json.archive, "skipped: pre-archive commit failed");
+  assert.equal(res.json.report, `${rel(project)}/orchestrate/report.md`);
+  git(project, ["diff", "--cached", "--quiet"]);
+  assert.equal(commitCount(project), 1);
+  assert.equal(readMetaFile(project).outcome.action, "done");
+  assert.match(readReportFile(project), /^Archive: requested/m);
+});
+
+// A directory with a `git` that sleeps when it sees `sleepOn` in its arguments (every call when null) and otherwise runs the real git.
+function fakeGitBin(sleepOn) {
+  const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  const bin = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "as-fakegit-"));
+  const guard = sleepOn === null ? "exec sleep 5" : `case " $* " in *" ${sleepOn} "*) exec sleep 5;; esac\nexec "${real}" "$@"`;
+  fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\n${guard}\n`, { mode: 0o755 });
+  return bin;
+}
+
+test("a git commit that times out halts as kind C and names the timeout", { skip: noGit }, () => {
+  const project = finishedRun({ policy: { archive: { gitTimeoutMs: 400 } } });
+  const bin = fakeGitBin("commit");
+  try {
+    const res = run(project, ["next", project.id], { env: { ...gitEnv(project), PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.equal(res.json.action, "halt");
+    assert.match(res.json.reason, /git commit failed/);
+    assert.match(res.json.reason, /git timed out after 400 ms; a hook child may still run and an index\.lock may remain/);
+    assert.match(res.json.reason, /Nothing was committed/);
+    assert.equal(res.json.committed, false);
+    assert.equal(res.json.archive, "skipped: pre-archive commit failed");
+    assert.equal(commitCount(project), 1);
+    git(project, ["diff", "--cached", "--quiet"]);
+  } finally {
+    removeTree(bin);
+  }
+});
+
+// A directory with a `git` that runs the real git, except that the first `rev-parse HEAD` after a `commit` fails.
+function gitLosingHash() {
+  const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  const bin = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "as-nohash-"));
+  const mark = path.join(bin, "committed");
+  fs.writeFileSync(path.join(bin, "git"), [
+    "#!/bin/sh",
+    `case " $* " in`,
+    `  *" commit -m "*) "${real}" "$@"; code=$?; [ $code -eq 0 ] && : > "${mark}"; exit $code;;`,
+    `  *" rev-parse HEAD ") if [ -e "${mark}" ]; then rm "${mark}"; echo "fatal: lost" >&2; exit 128; fi;;`,
+    "esac",
+    `exec "${real}" "$@"`,
+    "",
+  ].join("\n"), { mode: 0o755 });
+  return bin;
+}
+
+test("a commit whose hash cannot be read: the archive action keeps the label HEAD, and a late usage figure is kept", { skip: noGit || process.platform === "win32" }, () => {
+  const project = finishedRun();
+  const bin = gitLosingHash();
+  const env = { ...gitEnv(project), PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  try {
+    const res = run(project, ["next", project.id], { env });
+    assert.equal(res.json.action, "archive", res.stdout);
+    assert.equal(res.json.commit, "HEAD");
+    assert.match(res.json.reason, /committed HEAD/);
+    assert.equal(commitCount(project), 2);
+    // The usage commit exists although its hash is unknown, so the figure must not be rolled back.
+    const late = run(project, ["usage", project.id, "2", "--tokens", "1200"], { env });
+    assert.equal(late.status, 0, late.stdout + late.stderr);
+    assert.equal(late.json.attached, true);
+    assert.equal(late.json.commit, null);
+    assert.equal(commitCount(project), 3);
+    assert.equal(folderStatus(project), "");
+    assert.equal(readLogEntries(project)[1].usage.totalTokens, 1200);
+  } finally {
+    removeTree(bin);
+  }
+});
+
+test("a git that times out is reported as a timeout, not as a missing work tree, at init and at done", { skip: noGit }, () => {
+  const project = finishedRun({ policy: { archive: { gitTimeoutMs: 300 } } });
+  const bin = fakeGitBin(null);
+  const env = { ...gitEnv(project), PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  try {
+    const atDone = run(project, ["next", project.id], { env });
+    assert.equal(atDone.json.action, "halt");
+    assert.match(atDone.json.reason, /git timed out after 300 ms while checking/);
+    assert.doesNotMatch(atDone.json.reason, /is not one/);
+    assert.equal(atDone.json.committed, false);
+    const atInit = run(project, ["init", project.id, "--goal", "x", "--archive"], { env });
+    assert.equal(atInit.status, 1);
+    assert.match(atInit.json.reason, /git timed out after 300 ms while checking/);
+    assert.match(atInit.json.reason, /Nothing was written/);
+  } finally {
+    removeTree(bin);
+  }
+});
+
+test("a missing git is reported as such, not as a missing work tree, at init and at done", { skip: noGit }, () => {
+  const project = finishedRun();
+  const bin = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "as-nogit-"));
+  const env = { ...gitEnv(project), PATH: bin };
+  try {
+    const atDone = run(project, ["next", project.id], { env });
+    assert.equal(atDone.json.action, "halt");
+    assert.match(atDone.json.reason, /git could not be run: .*ENOENT/);
+    assert.doesNotMatch(atDone.json.reason, /is not one/);
+    assert.equal(atDone.json.committed, false);
+    const atInit = run(project, ["init", project.id, "--goal", "x", "--archive"], { env });
+    assert.equal(atInit.status, 1);
+    assert.match(atInit.json.reason, /git could not be run: .*ENOENT/);
+  } finally {
+    removeTree(bin);
+  }
+});
+
+test("kind C: a report.md that cannot be written halts before git add; nothing staged, no commit", { skip: noGit }, () => {
+  const project = finishedRun();
+  // A directory where the report goes makes writeFileSync fail.
+  fs.mkdirSync(path.join(project.agentDir, "report.md"), { recursive: true });
+  const res = nextIn(project);
+  assert.equal(res.status, 0);
+  assert.equal(res.json.action, "halt");
+  assert.match(res.json.reason, /report\.md was not written: .*(EISDIR|directory)/i);
+  assert.match(res.json.reason, /Nothing was committed/);
+  assert.equal(res.json.committed, false);
+  assert.equal(res.json.archive, "skipped: pre-archive commit failed");
+  assert.equal(commitCount(project), 1);
+  git(project, ["diff", "--cached", "--quiet"]);
+  assert.equal(readMetaFile(project).outcome.action, "done");
+});
+
+test("kind D: a post-commit hook that dirties the folder halts, names the path, writes nothing, and a repeat passes", { skip: noGit }, () => {
+  const project = finishedRun();
+  writeHook(project, "post-commit", `touch ${rel(project)}/stray.txt`);
+  const res = nextIn(project);
+  assert.equal(res.json.action, "halt");
+  assert.match(res.json.reason, /not clean after the commit: .*stray\.txt/);
+  assert.equal(res.json.committed, true);
+  assert.equal(res.json.archive, "skipped: pre-archive commit exists; run not archived");
+  assert.match(res.json.reason, /post-commit check 2\) is not repeated/);
+  assert.equal(readMetaFile(project).outcome.action, "done");
+  assertFilesAsCommitted(project);
+  assert.equal(commitCount(project), 2);
+  fs.rmSync(path.join(project.changeDir, "stray.txt"));
+  const again = nextIn(project);
+  assert.equal(again.json.action, "archive");
+  assert.equal(commitCount(project), 2);
+});
+
+test("kind D: a pre-commit hook that stages another file halts after the commit and names it", { skip: noGit }, () => {
+  const project = finishedRun();
+  writeHook(project, "pre-commit", "echo x > hooked.txt\ngit add hooked.txt");
+  const res = nextIn(project);
+  assert.equal(res.json.action, "halt");
+  assert.match(res.json.reason, /hooked\.txt/);
+  assert.match(res.json.reason, /commit exists, is local/);
+  assert.equal(res.json.committed, true);
+  assert.equal(res.json.archive, "skipped: pre-archive commit exists; run not archived");
+  assert.equal(res.json.report, `${rel(project)}/orchestrate/report.md`);
+  assert.equal(commitCount(project), 2);
+  assertFilesAsCommitted(project);
+});
+
+test("kind D: a commit that holds an extra path is caught even when the index ends clean", { skip: noGit }, () => {
+  const project = finishedRun();
+  writeHook(project, "pre-commit", "echo x > hooked.txt\ngit add hooked.txt");
+  writeHook(project, "post-commit", "git reset -q");
+  const res = nextIn(project);
+  assert.equal(res.json.action, "halt");
+  assert.match(res.json.reason, /outside openspec\/changes\/demo/);
+  assert.match(res.json.reason, /hooked\.txt/);
+  assert.equal(res.json.committed, true);
+});
+
+test("kind B: after an archive, a staged file halts the next call with JSON only", { skip: noGit }, () => {
+  const project = finishedRun();
+  assert.equal(nextIn(project).json.action, "archive");
+  fs.writeFileSync(path.join(project.base, "extra.txt"), "x\n");
+  git(project, ["add", "extra.txt"]);
+  const before = snapshot(project.changeDir);
+  const res = nextIn(project);
+  assert.equal(res.json.action, "halt");
+  assert.match(res.json.reason, /staged changes: extra\.txt/);
+  assert.match(res.json.reason, /commit exists, is local/);
+  assert.match(res.json.reason, /post-commit check 2\) is not repeated/);
+  assert.equal(res.json.committed, true);
+  assert.equal(res.json.archive, "skipped: pre-archive commit exists; run not archived");
+  assert.deepEqual(snapshot(project.changeDir), before);
+  assert.equal(folderStatus(project), "");
+  assert.equal(commitCount(project), 2);
+});
+
+test("a .gitignore entry added after init halts at done before any commit", { skip: noGit }, () => {
+  const project = finishedRun();
+  for (const ignore of ["orchestrate/\n", "*.jsonl\n"]) {
+    fs.writeFileSync(path.join(project.base, ".gitignore"), ignore);
+    const res = nextIn(project);
+    assert.equal(res.json.action, "halt", ignore);
+    assert.match(res.json.reason, /git ignores .*run\.jsonl/, ignore);
+    assert.equal(res.json.committed, false);
+    assert.equal(commitCount(project), 1);
+    git(project, ["diff", "--cached", "--quiet"]);
+  }
+});
+
+test("a blank commit message halts as kind A and never stages the folder", { skip: noGit }, () => {
+  const project = finishedRun({ policy: { archive: { commitMessage: "   " } } });
+  const res = nextIn(project);
+  assert.equal(res.json.action, "halt");
+  assert.match(res.json.reason, /commitMessage/);
+  assert.equal(res.json.committed, false);
+  assert.equal(res.json.archive, "skipped: run halted");
+  git(project, ["diff", "--cached", "--quiet"]);
+  assert.equal(commitCount(project), 1);
+});
+
+test("the commit message comes from policy.archive.commitMessage", { skip: noGit }, () => {
+  const project = finishedRun({ policy: { archive: { commitMessage: "docs({id}): ship it" } } });
+  assert.equal(nextIn(project).json.action, "archive");
+  assert.equal(git(project, ["log", "-1", "--format=%s"]), "docs(demo): ship it");
+});
+
+test("ignored files outside the probes are reported, not committed, and do not halt", { skip: noGit }, () => {
+  const project = finishedRun();
+  fs.writeFileSync(path.join(project.base, ".gitignore"), "reviews/\n.DS_Store\n");
+  fs.mkdirSync(path.join(project.changeDir, "reviews"));
+  fs.writeFileSync(path.join(project.changeDir, "reviews/notes.md"), "notes\n");
+  fs.writeFileSync(path.join(project.changeDir, ".DS_Store"), "junk\n");
+  const res = nextIn(project);
+  assert.equal(res.json.action, "archive");
+  assert.ok(res.json.ignored.includes("openspec/changes/demo/reviews/"), JSON.stringify(res.json.ignored));
+  assert.ok(res.json.ignored.includes("openspec/changes/demo/.DS_Store"), JSON.stringify(res.json.ignored));
+  const names = showNames(project);
+  assert.ok(!names.some((n) => n.includes("notes.md")));
+  assert.ok(names.includes(`${rel(project)}/tasks.md`));
+  assert.equal(folderStatus(project), "");
+});
+
+test("nested root named with non-ASCII and a space: spaces in names stay unquoted", { skip: noGit }, () => {
+  const project = finishedRun({ nest: "ząb dir" });
+  fs.writeFileSync(path.join(project.base, ".gitignore"), "ig file.txt\n");
+  fs.writeFileSync(path.join(project.changeDir, "ig file.txt"), "x\n");
+  fs.writeFileSync(path.join(project.changeDir, "with space.md"), "x\n");
+  const res = nextIn(project);
+  assert.equal(res.json.action, "archive", res.stdout);
+  assert.deepEqual(res.json.ignored, ["openspec/changes/demo/ig file.txt"]);
+  const names = showNames(project);
+  assert.ok(names.includes("ząb dir/openspec/changes/demo/with space.md"), names.join("|"));
+  assert.ok(!names.some((n) => n.includes("ig file.txt")));
+  assert.equal(folderStatus(project), "");
+
+  const hooked = finishedRun({ nest: "ząb dir" });
+  writeHook(hooked, "pre-commit", "echo x > 'hooked file.txt'\ngit add 'hooked file.txt'");
+  const halt = nextIn(hooked);
+  assert.equal(halt.json.action, "halt");
+  assert.match(halt.json.reason, /hooked file\.txt/);
+  assert.doesNotMatch(halt.json.reason, /"/);
+});
+
+// ---- the end of a run without the archive, and the read-only commands ---------------
 
 test("without --archive the run ends done with no commit", { skip: noGit }, () => {
   const project = finishedRun({ archive: false });
