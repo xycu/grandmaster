@@ -19,7 +19,7 @@ Install `grandmaster@grandmaster` from `xycu/grandmaster`, run `/grandmaster` on
 | Decision | Choice | Why |
 | --- | --- | --- |
 | Product identity | One Grandmaster skill, plugin and catalog, with one build for both hosts. | Both hosts understand the existing catalog and source forms. |
-| Runtime compatibility | `openspec` is the sole selectable chain. Preserve explicit `chain: "openspec"`, both ownership path sets, and existing `orchestrate` names. | Older installs and the sibling plugin use the same markers, paths and locks. |
+| Runtime compatibility | `openspec` is the sole selectable chain. Preserve explicit `chain: "openspec"`, both ownership path sets, and existing `orchestrate` names. Saved data with no `chain` field still means `10x`, separate from the new default. | Older installs and the sibling plugin use the same markers, paths and locks. |
 | Upgrade timing | Finish in-flight 2.0.x runs with their original installation. Validate Grandmaster before removing the old OpenSpec plugin. | Pending dispatches record the original identity and guard revision. |
 | Release baseline | Start after the first Grandmaster commit, retain the 2.0.1 seed and use a breaking squash title for `v3.0.0`. | This keeps the copied history out of the new changelog and version changes in release-please. |
 | CI and KPI | Use GitHub-hosted Linux and retire copied live KPI automation. | This repository lacks the old runner, and the optional KPI matrix has separate credentials and toolkit prerequisites. |
@@ -44,6 +44,8 @@ Keep one router and OpenSpec policy and make ownership lookups for both chains i
 | 3. Upgrade guide and repository documentation | Fresh install, 2.0.x upgrade, rollback and accurate contributor guidance. | Users switch an active run or remove a catalog their 10x installation still uses. |
 
 **Prerequisites** Node.js 24+, Git and OpenSpec 2.0.0 for implementation proof. The owner needs release access and supported Claude Code and Codex profiles for published acceptance.
+
+**Phase boundary** The catalog, builder, CI and KPI work of Phase 2 lands in the Phase 1 commit, because the rename and removal break their guards. Every `feat` commit carries `!` so the run PR title does.
 
 **Estimated effort** Three implementation phases, followed by the owner’s release and installation acceptance.
 

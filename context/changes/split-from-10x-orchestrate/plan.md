@@ -32,7 +32,7 @@ Separate the single executable chain from the two sets of ownership paths. Remov
 
 Keep the meaning of historical identity independent of the new default. Check live and archived ownership before operating on a change, and preserve the existing distinct outcomes for a foreign live conflict, a foreign archive alone, a local archived run, and an ambiguous setup branch or pending record. Apply the same rule to the normal skill entry point, lower-level commands, and publication locks. [Ownership lesson](../../foundation/lessons.md#check-live-and-archived-folders-of-every-chain-before-choosing-the-owner-of-a-change-name) · [OpenSpec archive cases](../../../skills/openspec-orchestrate/test/openspec-archive.test.mjs#L356)
 
-The first version bump belongs to the release PR. The run publisher derives the squash title from branch commit subjects, so the owner checks the release-significant `!` on the delivery PR before squash. A generated release note can link to the virtual previous tag `v2.0.1`; check and correct the comparison link in the first release PR if that tag is absent. Use the bootstrap commit as the comparison base or link directly to the release. [Run PR title derivation](../../../shared/scripts/open-pr.mjs#L414) · [release-please version fallback](https://github.com/googleapis/release-please/blob/v17.6.0/src/manifest.ts#L704-L727) · [Release notes comparison](https://github.com/googleapis/release-please/blob/v17.6.0/src/changelog-notes/default.ts#L55-L63)
+The first version bump belongs to the release PR. The run publisher derives the squash title from branch commit subjects. It takes `!` only from the highest-ranked type and never edits the title of an open PR, so every `feat` commit of this change uses `feat(split-from-10x-orchestrate)!: …`. The owner checks the release-significant `!` on the delivery PR before squash. A generated release note can link to the virtual previous tag `v2.0.1`; check and correct the comparison link in the first release PR if that tag is absent. Use the bootstrap commit as the comparison base or link directly to the release. [Run PR title derivation](../../../shared/scripts/open-pr.mjs#L414) · [release-please version fallback](https://github.com/googleapis/release-please/blob/v17.6.0/src/manifest.ts#L704-L727) · [Release notes comparison](https://github.com/googleapis/release-please/blob/v17.6.0/src/changelog-notes/default.ts#L55-L63)
 
 ## Phase 1: OpenSpec runtime and compatibility
 
@@ -44,11 +44,19 @@ Make OpenSpec the only runnable workflow while preserving the data and boundarie
 
 #### 1. Runtime selection and ownership
 
-**Files** `shared/scripts/{chains,route,state,run-identity,prepare-run,prepare-run-gates,runner-dispatch,pr-common,open-pr,pr-comment}.mjs` and the surviving chain module.
+**Files** `shared/scripts/{chains,route,state,steps,flow,isolation,run-identity,run-claude,run-codex,prepare-run,prepare-run-gates,runner-dispatch,pr-common,open-pr,pr-comment}.mjs` and the surviving chain module.
 
 **Intent** Use the OpenSpec paths by default and remove 10x execution and policy loading. Keep enough information about both chains for safe ownership, worktree setup and publication.
 
 **Contract** Omitted `--chain` and explicit `--chain openspec` select the same path where a selector is supported. Unsupported selectors including `10x` fail before writes. Every new run writes `chain: "openspec"`. Keep `os-*` steps, both live and archive location checks, legacy OpenSpec history and damaged-state diagnostics, shared lock keys and lock order, and support for old pending records. The default report lookup is OpenSpec; explicit archived report paths and explicitly supplied comparison run directories keep their existing behavior.
+
+`DEFAULT_CHAIN` in `chains.mjs` carries several meanings today, so split them instead of changing its value:
+
+- The default selector is `openspec`. It also drives `SKILL_DIR`, the root of `@prompts/…` references.
+- The identity list stays `10x` and `openspec`. Locks, pending records, live and archive lookup read it, and only the selectable list loses `10x`.
+- Saved data with no `chain` field (`meta.json`, pending invocation) still means `10x`. Every `?? DEFAULT_CHAIN` on stored data uses this legacy value, so a 10x record is never accepted as OpenSpec.
+- Code that uses `chainInfo()` to mean "the 10x chain" names `10x` explicitly: `initProblem` in the OpenSpec `chain.mjs` (with a flipped default it would refuse every `init`), and `storedChain` and `resolveChain` in `route.mjs`.
+- An omitted `--chain` on a name a 10x run holds halts as `--chain openspec` does today. `resolveChain` currently returns before that check when the flag is absent.
 
 #### 2. Skill, policies and guard
 
@@ -66,6 +74,14 @@ Make OpenSpec the only runnable workflow while preserving the data and boundarie
 
 **Contract** Retire tests for removed behavior and any direct 10x implementation imports. Exercise 2.0.x OpenSpec state and old/foreign artifacts as data. Cover isolation and recovery, publication suspension, guard and hook identity, policy layers, OpenSpec verdict/fix/archive, and provider dispatch across the retained CLI and host paths. Update the existing test indexes.
 
+#### 4. Work that moves with the rename and removal
+
+**Files** Phase 2 sections 1 and 2, and the `tools/test/` guards and `AGENTS.md` lines that assert the old paths.
+
+**Intent** Keep the Phase 1 commit green. The builder, version check, catalog and CI guards require `skills/openspec-orchestrate/` and `skills/10x-orchestrate/`, and `tools/live-kpi.mjs` imports the 10x policy.
+
+**Contract** Land Phase 2 sections 1 (catalog and builder) and 2 (hosted CI and KPI retirement) in the Phase 1 commit. A guard that asserts a removed or renamed path changes in that commit, with the `AGENTS.md` sentence it checks. Phase 2 keeps section 3 and the proof for its own Progress rows, and Phase 3 keeps the rest of the documentation.
+
 ### Success Criteria:
 
 #### Automated Verification:
@@ -73,6 +89,8 @@ Make OpenSpec the only runnable workflow while preserving the data and boundarie
 - Scratch router and setup tests prove default and explicit OpenSpec routing, unsupported selector refusal, explicit OpenSpec metadata, and OpenSpec propose/apply/verify/archive behavior.
 - Compatibility fixtures prove 2.0.x OpenSpec state readability, local archive handling, foreign live refusal and archive-only coexistence, and shared setup and publication lock safety with inert local clients.
 - Focused shared and skill tests prove the renamed skill, policy and prompt resolution, host agent and hook identity, guarded dispatch, and terminal handoff.
+
+Run (add any other test file that covers a changed file, with `OPENSPEC_BIN` set to the 2.0.0 CLI): `node --test --test-concurrency=2 skills/grandmaster/test/*.test.mjs shared/test/{old-runs,prepare-run,isolation,run-lock,pr-common,open-pr,pr-comment,plugin-identity,policy-layers,step-guard,claude-runner,codex-runner}.test.mjs`
 
 ## Phase 2: Package, CI and release
 
@@ -88,7 +106,7 @@ Build one installable package and validate its exact shipped contents on GitHub-
 
 **Intent** Give the source checkout and the packaged plugin the same identity and collapse the old two-package assembler.
 
-**Contract** Both plugin manifests and the catalog name Grandmaster. Source catalog entry `grandmaster` points to `https://github.com/xycu/grandmaster.git`, ref `plugins`, path `plugins/grandmaster`; the generated catalog uses `./plugins/grandmaster`. Real files carry the surviving skill and its runtime. Keep Claude hooks and empty Codex hooks. Keep the paired manifest descriptions and four version fields in lockstep; only the release PR advances the seed version. Preserve `--with-tests` for CI and omit tests from the release build.
+**Contract** Both plugin manifests and the catalog name Grandmaster. Source catalog entry `grandmaster` points to `https://github.com/xycu/grandmaster.git`, ref `plugins`, path `plugins/grandmaster`; the generated catalog uses `./plugins/grandmaster`. Real files carry the surviving skill and its runtime. Keep Claude hooks and empty Codex hooks. Drop the source catalog's `renames` map (`agent-smith` to `10x-orchestrate`), which points at a plugin this catalog no longer lists. Remove the `/10x-goal-implement` rule from `shared/prompts/advisor.md`, which ships in the package. Keep the paired manifest descriptions and four version fields in lockstep; only the release PR advances the seed version. Preserve `--with-tests` for CI and omit tests from the release build.
 
 #### 2. Hosted CI and KPI retirement
 
@@ -113,6 +131,8 @@ Build one installable package and validate its exact shipped contents on GitHub-
 - The local build and version guards prove one Grandmaster package and catalog entry, matching manifests, host-specific hook behavior, regular-file runtime assets, and absence of 10x runtime assets and release test files.
 - Workflow and shard guards prove hosted CI, complete test discovery, pinned OpenSpec contract setup, title lint, action pins, and release gating on a successful current main push.
 - Local release checks prove the standalone bootstrap boundary and four-field update configuration, and a disposable bare origin proves tagged first publication, idempotent retry, and rejection of changed or older builds.
+
+Run (the surviving files among these): `node --test --test-concurrency=2 tools/test/{build-plugins,version-check,publish-plugins,release-gate,ci-runner,pr-title-workflow,workflow-pins,test-shards,test-durations,repository-files}.test.mjs && node tools/version-check.mjs`
 
 #### Manual Verification:
 
@@ -148,6 +168,8 @@ Give fresh users a self-contained install path and existing OpenSpec users an ex
 #### Automated Verification:
 
 - Repository and documentation guards prove current install examples, canonical project URLs, active OpenSpec config and specs, test indexes, and safety guidance agree with the standalone package while historical records remain intact.
+
+Run (the surviving files among these): `node --test --test-concurrency=2 tools/test/{repository-files,agents-md-size,agents-md-no-imports,old-names,no-recursive-delete,rule-files,codex-rules}.test.mjs`
 
 #### Manual Verification:
 
