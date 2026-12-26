@@ -26,19 +26,12 @@ export const failedRoot = { status: "failed", startedAt: 10, completedAt: 20 };
 export const failedTurn = { fileReply: "", events: [{ type: "turn.failed" }], turns: { "root-fixture": { data: [failedRoot] } } };
 
 export function archiveFixture(chain) {
-  const w = codexFixture(chain, chain === "openspec" ? { id: chainFixture("openspec").DATED_CHANGE } : {});
+  const w = codexFixture(chain, { id: chainFixture("openspec").DATED_CHANGE });
   const p = w.project;
-  if (chain === "10x") {
-    chainFixture("10x").freshPlan(p, chainFixture("10x").planText({ done: 1 }));
-    fs.writeFileSync(path.join(p.changeDir, "change.md"), "---\nchange_id: demo\nstatus: impl_reviewed\ncreated: 2026-01-01\n---\n");
-    chainFixture("10x").freshReview(p, "plan-review", { verdict: "SOUND" });
-    chainFixture("10x").freshReview(p, "impl-review", { verdict: "APPROVED" });
-  } else {
-    chainFixture("openspec").writeArtifacts(p, { proposal: true, design: true, specs: 1, tasks: { done: 1 }, verify: "Verdict: PASS\nCritical: 0\nWarnings: 0\n\n## Critical\n\n## Warnings\n" });
-  }
-  writeLog(p, [entry(1, chain === "10x" ? "implement" : "os-apply", { provider: "openai", profile: null }),
-    entry(2, chain === "10x" ? "impl-review" : "os-verify", { provider: "openai", profile: null })]);
-  writeMetaFile(p, { id: p.id, host: "codex", goal: "fixture", archive: true, ...(chain === "openspec" ? { chain } : {}) });
+  chainFixture("openspec").writeArtifacts(p, { proposal: true, design: true, specs: 1, tasks: { done: 1 }, verify: "Verdict: PASS\nCritical: 0\nWarnings: 0\n\n## Critical\n\n## Warnings\n" });
+  writeLog(p, [entry(1, "os-apply", { provider: "openai", profile: null }),
+    entry(2, "os-verify", { provider: "openai", profile: null })]);
+  writeMetaFile(p, { id: p.id, host: "codex", goal: "fixture", archive: true, chain });
   gitInit(p);
   commitFiles(p, ["README.md"]);
   const archive = run(p, ["next", p.id, "--chain", chain], { env: w.env });

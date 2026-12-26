@@ -8,9 +8,9 @@ import { fixture, runHooks } from "../../shared/test/claude-runner-cases.mjs";
 after(cleanupAll);
 
 const plugins = [
-  { chain: "10x", name: "10x-orchestrate", prefix: "_10X_ORCHESTRATE" },
-  { chain: "openspec", name: "openspec-orchestrate", prefix: "OPENSPEC_ORCHESTRATE" },
-].map(info => ({ ...info, ...pluginCopy({ name: info.name, skills: [info.chain + "-orchestrate"] }) }));
+  { chain: "openspec", name: "10x-orchestrate", prefix: "_10X_ORCHESTRATE" },
+  { chain: "openspec", name: "grandmaster", prefix: "GRANDMASTER" },
+].map(info => ({ ...info, ...pluginCopy({ name: info.name, skills: ["grandmaster"] }) }));
 
 for (const own of plugins) {
   const other = plugins.find(plugin => plugin !== own);

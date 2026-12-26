@@ -31,7 +31,7 @@ function assertHalt(res, pattern, project) {
 for (const fixture of chains) {
   const { id: chain, firstStep, makeProject, liveRoot } = fixture;
   const { repo, worktree, initIn, nextIn } = chainRepo(fixture);
-  const firstPrompt = chain === "10x" ? "Run /10x-plan demo" : "Run /openspec-propose for the existing OpenSpec change demo";
+  const firstPrompt = "Run /openspec-propose for the existing OpenSpec change demo";
 
   test(`${chain}: 2.1 policy.json ships the isolation block on, and the worktree prompt wired`, () => {
     assert.deepEqual(POLICY.isolation, {
@@ -235,7 +235,7 @@ for (const fixture of chains) {
     assert.equal(res.json.action, "run", res.stdout);
     assert.equal(res.json.step, firstStep);
     const meta = readMetaFile(main);
-    assert.equal(meta.chain, chain === "10x" ? undefined : chain);
+    assert.equal(meta.chain, chain);
     assert.equal(Object.hasOwn(meta, "isolated"), false);
   });
 

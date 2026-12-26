@@ -10,17 +10,10 @@ after(cleanupAll);
 const PASS = "Verdict: PASS\nCritical: 0\nWarnings: 0\n\n## Critical\n\n## Warnings\n";
 
 function projectFor(chain, complete = false) {
-  const project = chain === "openspec" ? chainFixture("openspec").makeProject({ id: chainFixture("openspec").DATED_CHANGE }) : chainFixture("10x").makeProject({ plan: complete ? chainFixture("10x").planText({ done: 1 }) : null });
+  const project = chainFixture("openspec").makeProject({ id: chainFixture("openspec").DATED_CHANGE });
   if (!complete) return project;
-  if (chain === "openspec") {
-    chainFixture("openspec").writeArtifacts(project, { proposal: true, specs: 1, tasks: { done: 1 }, verify: PASS });
-    seedRun(project, [entry(1, "os-apply"), entry(2, "os-verify")], { chain });
-  } else {
-    fs.writeFileSync(path.join(project.changeDir, "change.md"), "---\nchange_id: demo\nstatus: impl_reviewed\ncreated: 2026-01-01\n---\n");
-    chainFixture("10x").freshReview(project, "plan-review", { verdict: "SOUND" });
-    chainFixture("10x").freshReview(project, "impl-review", { verdict: "APPROVED" });
-    seedRun(project, [entry(1, "implement"), entry(2, "impl-review")]);
-  }
+  chainFixture("openspec").writeArtifacts(project, { proposal: true, specs: 1, tasks: { done: 1 }, verify: PASS });
+  seedRun(project, [entry(1, "os-apply"), entry(2, "os-verify")], { chain });
   return project;
 }
 
@@ -70,7 +63,7 @@ for (const { id: chain } of chains) {
   test(`${chain}: done, resumed done and legacy metadata preserve strict opt-in`, () => {
     for (const intent of [true, false, undefined, "true"]) {
       const project = projectFor(chain, true);
-      writeMetaFile(project, { id: project.id, ...(chain === "openspec" ? { chain } : {}), ...(intent === undefined ? {} : { prComment: intent }) });
+      writeMetaFile(project, { id: project.id, chain, ...(intent === undefined ? {} : { prComment: intent }) });
       for (const command of ["init", "next"]) {
         const result = command === "init" ? start(project) : run(project, [command, project.id, "--chain", chain]);
         assert.equal(result.json.action, "done", result.stdout);

@@ -9,7 +9,7 @@ import { cleanupAll, pluginCopy } from "./helpers.mjs";
 after(cleanupAll);
 
 test("Claude variables use a shell-safe prefix from the plugin name", async () => {
-  for (const [name, prefix] of [["orchestrate", "ORCHESTRATE"], ["10x-orchestrate", "_10X_ORCHESTRATE"], ["openspec-orchestrate", "OPENSPEC_ORCHESTRATE"]]) {
+  for (const [name, prefix] of [["grandmaster", "GRANDMASTER"], ["10x-orchestrate", "_10X_ORCHESTRATE"], ["openspec-orchestrate", "OPENSPEC_ORCHESTRATE"]]) {
     const { root } = pluginCopy({ name, skills: [] });
     const { pluginIdentity } = await import(pathToFileURL(path.join(root, "shared/scripts/plugin-identity.mjs")));
     assert.deepEqual(pluginIdentity().claudeEnv, {
@@ -31,12 +31,12 @@ test("plugin identity reads its own manifest on demand and validates the whole n
     fs.writeFileSync(file, JSON.stringify({ name }));
     assert.throws(pluginIdentity, /Invalid name .*plugin\.json/);
   }
-  for (const name of ["a", "10x-orchestrate", "openspec-orchestrate"]) {
+  for (const name of ["a", "grandmaster", "10x-orchestrate", "openspec-orchestrate"]) {
     fs.writeFileSync(file, JSON.stringify({ name }));
     const identity = pluginIdentity();
     assert.equal(identity.name, name);
     assert.equal(identity.stepAgent, `${name}:step`);
-    assert.equal(identity.scoreAgent, `${name}:score`);
+    assert.equal(identity.scoreAgent, undefined);
     assert.equal(identity.command("sample"), "/sample");
   }
 });
@@ -70,4 +70,26 @@ test("the guard exits 2 even when its identity module cannot load", () => {
   });
   assert.equal(result.status, 2, result.stderr);
   assert.match(result.stderr, /plugin-identity\.mjs/);
+});
+
+// The keys of the first --- block, as plain `key: value` lines. Any other line in the block fails the test.
+function frontmatter(text) {
+  const block = text.match(/^---\n([\s\S]*?)\n---\n/);
+  assert.ok(block, "the file starts with a --- block");
+  const fields = {};
+  for (const line of block[1].split("\n")) {
+    const m = line.match(/^([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$/);
+    assert.ok(m, `not a plain key: value line: ${line}`);
+    assert.equal(Object.hasOwn(fields, m[1]), false, `key ${m[1]} twice`);
+    fields[m[1]] = m[2].trim();
+  }
+  return { fields, body: text.slice(block[0].length).trim() };
+}
+
+test("agents/step.md inherits tools and routing parameters with no additional isolation", () => {
+  const { fields, body } = frontmatter(fs.readFileSync(new URL("../../agents/step.md", import.meta.url), "utf8"));
+  assert.deepEqual(Object.keys(fields).sort(), ["description", "name"]);
+  assert.equal(fields.name, "step");
+  assert.match(body, /router prompt/);
+  assert.match(body, /task file/);
 });

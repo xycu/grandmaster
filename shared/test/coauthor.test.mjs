@@ -27,7 +27,7 @@ const BAD = [
 for (const fixture of chains) {
   const { id: chain, makeProject, firstStep, secondStep, writeFirstStep } = fixture;
   const { run, gw, initIn, nextIn, repo, worktree } = chainRepo(fixture);
-  const lastStepNumber = chain === "10x" ? "4" : "3";
+  const lastStepNumber = "3";
   const stepFailure = new RegExp(`^Step commit of step 1 [(]${firstStep}[)]: `);
 
   const body = (wt, rev = "HEAD") => gw(wt, ["log", "-1", "--format=%B", rev]);
@@ -75,17 +75,8 @@ for (const fixture of chains) {
   // A finished --archive run in a plain repository, as in late-usage.test.mjs.
   function archiveProject(policy = null) {
     const project = makeProject({ policy });
-    if (chain === "10x") {
-      const { writePlan, planText, writeReview } = fixture;
-      writePlan(project, planText({ phases: 1, rowsPerPhase: 1, done: 1 }));
-      fs.writeFileSync(path.join(project.changeDir, "change.md"), "---\nchange_id: demo\nstatus: implemented\ncreated: 2026-10-30\n---\n");
-      writeReview(project, "plan-review", { verdict: "SOUND" });
-      writeReview(project, "impl-review", { verdict: "APPROVED" });
-      writeLog(project, [entry(1, "plan"), entry(2, "plan-review"), entry(3, "implement"), entry(4, "impl-review")]);
-    } else {
-      fixture.writeVerifiedChange(project);
-      writeLog(project, [entry(1, firstStep), entry(2, secondStep), entry(3, "os-verify")]);
-    }
+    fixture.writeVerifiedChange(project);
+    writeLog(project, [entry(1, firstStep), entry(2, secondStep), entry(3, "os-verify")]);
     writeMetaFile(project, { chain, id: "demo", goal: "fix typo", archive: true });
     gitInit(project);
     commitFiles(project, ["README.md"]);

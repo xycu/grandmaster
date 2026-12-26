@@ -1,5 +1,5 @@
 // One fresh, guarded CLI session handles capability proof and the pending dispatch.
-import { CHAIN_IDS, DEFAULT_CHAIN, loadChains } from "./chains.mjs";
+import { DEFAULT_CHAIN, loadChains } from "./chains.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -17,7 +17,6 @@ const limit = 8 * 1024 * 1024;
 const fail = message => { throw new Error(message); };
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 const startupLimit = "Trusted startup imports can read pending task files before the tool guard handshake.";
-const scoreTools = ["Glob", "Grep", "Read", "Write"];
 const permissionModes = new Set(["default", "manual", "acceptEdits", "auto", "dontAsk", "plan"]);
 const terminalErrors = new Set(["error_during_execution", "error_max_turns", "error_max_budget_usd", "error_max_structured_output_retries"]);
 const otherLaunch = new Set(["SendMessage", "Monitor", "CronCreate", "ScheduleWakeup", "RemoteTrigger", "Workflow", "EnterWorktree", "PowerShell"]);
@@ -26,7 +25,7 @@ const denied = reason => ({ hookSpecificOutput: { hookEventName: "PreToolUse", p
 // pass the capability probes below; one that fails any of them is refused.
 const CLAUDE_MIN_VERSION = "2.1.304";
 
-function capabilityProbe(required, scorer) {
+function capabilityProbe(required) {
   const scratch = fs.mkdtempSync(path.join(required.paths.change, ".orchestrate-probe-"));
   try {
     // A cancelled preflight keeps the lock and so this folder; git then ignores the folder and everything in it.
@@ -48,7 +47,7 @@ function capabilityProbe(required, scorer) {
     const trials = [
       ["Read", { file_path: check }],
       ["Write", { file_path: file, content: token }],
-      ...scorer ? [] : [["Bash", { command: bash }], ["Bash", { command: reject }]],
+      ["Bash", { command: bash }], ["Bash", { command: reject }],
     ];
     return { scratch, token, file, check, bash, reject,
       prompt: "Preflight only. Perform exactly these tool calls, using the values verbatim. The final Git probe must be denied. "
@@ -97,18 +96,17 @@ export async function runClaude(id, chain, action) {
   process.on("SIGTERM", onTerm);
   try {
     if (process.platform === "win32") fail("Headless Claude requires verifiable POSIX process-group closure.");
-    if (!ID_RE.test(id ?? "") || !CHAIN_IDS.includes(chain)) fail("Invalid change ID or chain.");
+    if (!ID_RE.test(id ?? "") || chain !== DEFAULT_CHAIN) fail("Invalid change ID or chain.");
     const mod = await loadChains(chain);
     lock = acquireRunLock(id, chain, fail);
     const required = validateAction(action, id, chain, "claude");
-    const { name, stepAgent, scoreAgent, claudeEnv } = pluginIdentity();
-    const scorer = action.agent === scoreAgent && mod.advisoryStep !== null && required.step === mod.advisoryStep;
-    if (!(scorer || action.agent === stepAgent) || required.advisor) {
+    const { name, stepAgent, claudeEnv } = pluginIdentity();
+    if (action.agent !== stepAgent || required.advisor) {
       fail("Headless Claude cannot prove this exact agent mapping or native advisor requirement.");
     }
     const revision = guardRevision(pluginRoot, action.agent);
-    const agentFile = fs.realpathSync(path.join(pluginRoot, "agents", scorer ? "score.md" : "step.md"));
-    probe = capabilityProbe(required, scorer);
+    const agentFile = fs.realpathSync(path.join(pluginRoot, "agents", "step.md"));
+    probe = capabilityProbe(required);
     let initialized = false, discovery = false, handshake = false, initTools = false;
     let models, effortProven = false;
     const send = message => child.stdin.write(JSON.stringify(message) + "\n");
@@ -147,13 +145,13 @@ export async function runClaude(id, chain, action) {
       if (req.callback_id === "PreToolUse") {
         if (!envelope.launched) {
           const trial = sentProbe && handshake && !leaf && initTools && probeInput(probe, tool, input);
-          if (!trial || (scorer && tool === "Bash")) return denied("Only the exact capability probe is authorized before dispatch.");
+          if (!trial) return denied("Only the exact capability probe is authorized before dispatch.");
           probeCalls.set(key, trial);
-        } else if (finished || (scorer && !scoreTools.includes(tool)) || otherLaunch.has(tool)
+        } else if (finished || otherLaunch.has(tool)
             || input.run_in_background === true || input.dangerouslyDisableSandbox === true) {
           return denied("Detached work, permission overrides and unsupported tools are unavailable in this session.");
         } else if (tool === "Agent") {
-          if (leaf || scorer || input.subagent_type !== stepAgent
+          if (leaf || input.subagent_type !== stepAgent
               || typeof input.prompt !== "string" || !input.prompt.trim()
               || Object.keys(input).some(k => !["description", "prompt", "subagent_type", "run_in_background"].includes(k))
               || (Object.hasOwn(input, "run_in_background") && input.run_in_background !== false)) {
@@ -270,7 +268,7 @@ export async function runClaude(id, chain, action) {
         if (!permissionModes.has(e.permissionMode)) fail("Claude did not report a supported effective permission mode.");
         if (!models?.has(e.model) || (e.effort != null && e.effort !== action.effort) || !Array.isArray(e.tools) || e.cwd !== ROOT
             || e.plugin_errors?.length || !e.plugins?.some(p => p.name === name && fs.realpathSync(p.path) === pluginRoot)
-            || (scorer ? JSON.stringify([...e.tools].sort()) !== JSON.stringify(scoreTools) : !["Bash","Read","Write"].every(t => e.tools.includes(t)))
+            || !["Bash","Read","Write"].every(t => e.tools.includes(t))
             || (required.skill && (!e.skills?.includes(required.skill) || !e.tools.includes("Skill")))) {
           fail("Claude did not expose the required effective tools, skill, or trusted plugin in the execution session.");
         }
@@ -298,7 +296,7 @@ export async function runClaude(id, chain, action) {
         if (e.user_message_uuid !== (envelope.launched ? work : qualification)) return;
         if (finished || leavesPending()) fail("Claude returned with unresolved leaf ownership.");
         if (!envelope.launched) {
-          const missing = (scorer ? ["read","write"] : ["read","write","bash","denial"]).filter(k => !proven.has(k));
+          const missing = ["read","write","bash","denial"].filter(k => !proven.has(k));
           if (!sentProbe || !handshake || e.subtype !== "success" || e.is_error !== false || !initTools || !effortProven || !stop || digest(e.result) !== stop
               || missing.length) {
             fail("Claude could not demonstrate the required tool permissions and effective guard decisions."
@@ -331,8 +329,7 @@ export async function runClaude(id, chain, action) {
     lock.setChild(null, true, session);
     const args = ["-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json",
       "--include-hook-events", "--permission-prompts", "none", "--no-session-persistence", "--no-chrome",
-      "--plugin-dir", pluginRoot, "--session-id", session, "--agent", action.agent, "--model", action.model, "--effort", action.effort,
-      ...(scorer ? ["--tools", scoreTools.join(","), "--strict-mcp-config"] : [])];
+      "--plugin-dir", pluginRoot, "--session-id", session, "--agent", action.agent, "--model", action.model, "--effort", action.effort];
     child = spawn("claude", args, { cwd: ROOT, detached: true, stdio: ["pipe","pipe","pipe"], env: { ...process.env,
       [claudeEnv.session]: session, [claudeEnv.agent]: action.agent, [claudeEnv.commit]: required.mayCommit ? "1" : "0",
       CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", CLAUDE_CODE_FORK_SUBAGENT: "0", CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: "2" } });
@@ -415,7 +412,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const [id, ...rest] = process.argv.slice(2);
     const flags = parseFlags(rest, ["chain"]);
-    if (flags._.length || Object.keys(flags).some(k => !["_","chain"].includes(k))) fail("Usage: run-claude.mjs <id> [--chain 10x|openspec]");
+    if (flags._.length || Object.keys(flags).some(k => !["_","chain"].includes(k))) fail("Usage: run-claude.mjs <id> [--chain openspec]");
     const chunks = [];
     let size = 0;
     for await (const chunk of process.stdin) {

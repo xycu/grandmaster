@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { chainInfo, chainModule, DEFAULT_CHAIN, STATE_DIR, installedLayers } from "./chains.mjs";
+import { chainInfo, chainModule, DEFAULT_CHAIN, LEGACY_CHAIN, STATE_DIR, installedLayers } from "./chains.mjs";
 import { validateRunBranch, validateRunIdentity } from "./run-identity.mjs";
 import { gitOperationProblem } from "./git-operation.mjs";
 import fs from "node:fs";
@@ -115,7 +115,7 @@ function provenanceSections(policy, meta) {
     const assignments = providersByStep(policy, meta);
     const ladders = {};
     for (const [template, provider] of Object.entries(assignments)) {
-      const step = policy.splitProviders[meta.chain ?? DEFAULT_CHAIN].hostTemplates[template] ?? template;
+      const step = policy.splitProviders[meta.chain ?? LEGACY_CHAIN].hostTemplates[template] ?? template;
       if (!Object.hasOwn(ladders, provider)) ladders[provider] = stepPolicy(policy, meta, step, template).ladder;
     }
     sections.ladder = hash16(canonicalJson(ladders));

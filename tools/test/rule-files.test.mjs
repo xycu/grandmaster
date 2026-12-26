@@ -1,4 +1,4 @@
-// Form (ADR-004) and placeholders (ADR-023) of every prompt and rule file of both skills.
+// Form (ADR-004) and placeholders (ADR-023) of every prompt and rule file of Grandmaster.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -18,7 +18,7 @@ test("policy.json prompts of every installed skill follow the rule form", () => 
 
 test("shared/prompts/*.md and skills/*/prompts/*.md follow the rule form", () => {
   const dirs = fs.globSync(["shared/prompts", "skills/*/prompts"], { cwd: REPO }).map((dir) => path.join(REPO, dir));
-  assert.ok(dirs.includes(path.join(REPO, "shared/prompts")) && dirs.includes(path.join(REPO, "skills/10x-orchestrate/prompts")));
+  assert.ok(dirs.includes(path.join(REPO, "shared/prompts")) && dirs.includes(path.join(REPO, "skills/grandmaster/prompts")));
   for (const dir of dirs) {
     const files = fs.readdirSync(dir).filter((f) => f.endsWith(".md") && f !== "README.md");
     assert.ok(files.length > 0, `no prompt files found in ${dir}`);
@@ -43,7 +43,7 @@ test("skills/*/rules/*.md and skills/*/rules/steps/*.md follow the rule form (AD
       }
     }
   }
-  for (const f of ["shared/rules/top.md", "skills/10x-orchestrate/rules/steps/research.md", ...fs.globSync("skills/*/rules/chain.md", { cwd: REPO })]) {
+  for (const f of ["shared/rules/top.md", "skills/grandmaster/rules/chain.md", ...fs.globSync("skills/*/rules/chain.md", { cwd: REPO })]) {
     assert.ok(found.includes(f), `the scan reaches ${f}`);
   }
 });
@@ -56,7 +56,7 @@ test("top.md uses no placeholder, chain files and archive step files only {id}, 
     if (path.basename(rel) !== "README.md") files.push(path.join(REPO, rel));
   }
   assert.ok(files.includes(path.join(REPO, "shared/rules/top.md")));
-  assert.ok(files.includes(path.join(REPO, "skills/10x-orchestrate/rules/steps/research.md")));
+  assert.ok(files.includes(path.join(REPO, "skills/grandmaster/rules/chain.md")));
   for (const file of files) {
     const names = [...fs.readFileSync(file, "utf8").matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
     const step = path.basename(file, ".md");

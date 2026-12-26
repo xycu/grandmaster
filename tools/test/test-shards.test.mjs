@@ -5,6 +5,7 @@ import path from "node:path";
 import os from "node:os";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { buildPlugins } from "../build-plugins.mjs";
 import { discoverTests, selectTests, splitTests } from "../test-shards.mjs";
 import { removeTree } from "../../shared/scripts/remove-tree.mjs";
 
@@ -15,18 +16,25 @@ test("longest-first sharding balances duration and starts long files first", () 
   assert.deepEqual(splitTests(["d", "b", "a", "c"], { a: 8, b: 7, c: 6, d: 5 }, 2), [["a", "d"], ["b", "c"]]);
 });
 
-test("every current file and a newly added file appear once across six deterministic shards", () => {
+test("every current file and a newly added file appear once across four deterministic shards", () => {
   const files = [...discoverTests(), "new.test.mjs"];
-  const shards = splitTests(files, durations, 6);
+  const shards = splitTests(files, durations, 4);
   assert.deepEqual(shards.flat().sort(), files.toSorted());
-  assert.deepEqual(shards, splitTests(files.toReversed(), durations, 6));
+  assert.deepEqual(shards, splitTests(files.toReversed(), durations, 4));
   for (const shard of shards) assert.ok(shard.length > 0);
 });
 
 test("the repository shards run tools/test, a copy runs the shared and skill tests, and together they are the suite", () => {
   const repository = selectTests();
   assert.ok(repository.length > 0 && repository.every((file) => file.startsWith("tools/test/")));
-  assert.deepEqual([...repository, ...selectTests(ROOT)].toSorted(), discoverTests().toSorted());
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "grandmaster-shards-"));
+  try {
+    buildPlugins(root, { withTests: true });
+    const copy = selectTests(path.join(root, "plugins/grandmaster"));
+    const all = [...splitTests(repository, durations, 2), ...splitTests(copy, durations, 2)].flat();
+    assert.deepEqual(all.toSorted(), discoverTests().toSorted());
+    assert.equal(new Set(all).size, all.length);
+  } finally { removeTree(root); }
 });
 
 test("the shard CLI refuses malformed or empty shards before running tests", () => {

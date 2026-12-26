@@ -6,24 +6,23 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { plugins } from "../build-plugins.mjs";
 import { check, collect } from "../version-check.mjs";
 import { removeTree } from "../../shared/scripts/remove-tree.mjs";
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../version-check.mjs");
 const created = [];
-const entries = () => plugins.map(({ name, description }) => ({ name, description }));
+const entries = () => [{ name: "grandmaster", description: "Run workflows" }];
 
 function makeRoot({ plugin = "0.1.0", meta = "0.1.0", entry, manifest = "0.1.0", codex = plugin, pluginFields = {}, entryFields = {}, codexFields = {} } = {}) {
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "vc-"));
   created.push(root);
   fs.mkdirSync(path.join(root, ".claude-plugin"));
-  fs.writeFileSync(path.join(root, ".claude-plugin/plugin.json"), JSON.stringify({ name: "x", version: plugin, description: "Run workflows", ...pluginFields }));
+  fs.writeFileSync(path.join(root, ".claude-plugin/plugin.json"), JSON.stringify({ name: "grandmaster", version: plugin, description: "Run workflows", ...pluginFields }));
   fs.mkdirSync(path.join(root, ".codex-plugin"));
-  fs.writeFileSync(path.join(root, ".codex-plugin/plugin.json"), JSON.stringify({ name: "x", version: codex, description: "Run workflows", ...pluginFields, ...codexFields }));
+  fs.writeFileSync(path.join(root, ".codex-plugin/plugin.json"), JSON.stringify({ name: "grandmaster", version: codex, description: "Run workflows", ...pluginFields, ...codexFields }));
   fs.writeFileSync(
     path.join(root, ".claude-plugin/marketplace.json"),
-    JSON.stringify({ name: "x", metadata: { version: meta }, plugins: entries().map((plugin, i) => i ? plugin : { ...plugin, ...entryFields, ...(entry === undefined ? {} : { version: entry }) }) }),
+    JSON.stringify({ name: "grandmaster", metadata: { version: meta }, plugins: entries().map((plugin, i) => i ? plugin : { ...plugin, ...entryFields, ...(entry === undefined ? {} : { version: entry }) }) }),
   );
   if (manifest !== null) fs.writeFileSync(path.join(root, ".release-please-manifest.json"), JSON.stringify({ ".": manifest }));
   return root;
@@ -54,13 +53,13 @@ test("a version in a marketplace plugin entry fails", () => {
   const second = makeRoot();
   fs.writeFileSync(
     path.join(second, ".claude-plugin/marketplace.json"),
-    JSON.stringify({ name: "x", metadata: { version: "0.1.0" }, plugins: entries().map((plugin, i) => i ? { ...plugin, version: "0.1.0" } : plugin) }),
+    JSON.stringify({ name: "grandmaster", metadata: { version: "0.1.0" }, plugins: [...entries(), { ...entries()[0], version: "0.1.0" }] }),
   );
   assert.match(check(second)[0], /plugins\[1\]\.version must not be set/);
   for (const listed of [[null], "x", [], undefined, null, {}, entries().slice(1)]) {
     const odd = makeRoot();
-    fs.writeFileSync(path.join(odd, ".claude-plugin/marketplace.json"), JSON.stringify({ name: "x", metadata: { version: "0.1.0" }, plugins: listed }));
-    assert.deepEqual(check(odd), ["marketplace.json:plugins must list 10x-orchestrate and openspec-orchestrate"]);
+    fs.writeFileSync(path.join(odd, ".claude-plugin/marketplace.json"), JSON.stringify({ name: "grandmaster", metadata: { version: "0.1.0" }, plugins: listed }));
+    assert.deepEqual(check(odd), ["marketplace.json:plugins must list grandmaster"]);
   }
 });
 
@@ -106,7 +105,7 @@ test("a missing file or field is an error message, not a throw", () => {
   assert.match(check(noFile)[0], /marketplace\.json cannot be read/);
 
   const noField = makeRoot();
-  fs.writeFileSync(path.join(noField, ".claude-plugin/plugin.json"), JSON.stringify({ name: "x" }));
+  fs.writeFileSync(path.join(noField, ".claude-plugin/plugin.json"), JSON.stringify({ name: "grandmaster" }));
   assert.match(check(noField)[0], /plugin\.json:version is missing/);
 
   const badJson = makeRoot();
@@ -131,7 +130,7 @@ test("collect exposes only the four version fields", () => {
 
 test("the root manifests share a nonblank name and description", () => {
   for (const key of ["name", "description"]) {
-    assert.deepEqual(check(makeRoot({ pluginFields: { [key]: " Same text " } })), []);
+    assert.ok(check(makeRoot({ pluginFields: { [key]: " Same text " } })).some(error => error.includes(key)));
     for (const value of ["Different", undefined]) {
       assert.deepEqual(check(makeRoot({ codexFields: { [key]: value } })), [`plugin.json:${key} and .codex-plugin/plugin.json:${key} must match exactly`]);
     }
@@ -142,8 +141,8 @@ test("the root manifests share a nonblank name and description", () => {
 });
 
 test("each catalog entry repeats the name and description of the built plugin", () => {
-  for (const key of ["name", "description"]) for (const value of ["Different", `${plugins[0][key]} `, undefined, null, 42]) {
-    assert.deepEqual(check(makeRoot({ entryFields: { [key]: value } })), [`marketplace.json:plugins[0].${key} and tools/build-plugins.mjs must match exactly`]);
+  for (const key of ["name", "description"]) for (const value of ["Different", `${entries()[0][key]} `, undefined, null, 42]) {
+    assert.deepEqual(check(makeRoot({ entryFields: { [key]: value } })), [`marketplace.json:plugins[0].${key} and plugin.json must match exactly`]);
   }
 });
 
@@ -159,6 +158,6 @@ test("the CLI exits 1 on description drift and leaves manifests unchanged", () =
   assert.equal(run.status, 1, run.stderr);
   assert.equal(run.stdout, "");
   assert.match(run.stderr, /version-check: version or description fields drift or are invalid/);
-  assert.match(run.stderr, /marketplace\.json:plugins\[0\]\.description and tools\/build-plugins\.mjs must match exactly/);
+  assert.match(run.stderr, /marketplace\.json:plugins\[0\]\.description and plugin\.json must match exactly/);
   assert.deepEqual(files.map((file) => fs.readFileSync(path.join(root, file), "utf8")), before);
 });

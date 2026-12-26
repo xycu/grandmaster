@@ -299,8 +299,8 @@ export function setMode(w, mode) {
   fs.writeFileSync(path.join(w.fixture, "mode.json"), JSON.stringify(mode));
 }
 
-export function execute(w, action = w.action) {
-  const result = spawnSync(process.execPath, [RUNNER, w.project.id, "--chain", w.chain], {
+export function execute(w, action = w.action, flags = ["--chain", w.chain]) {
+  const result = spawnSync(process.execPath, [RUNNER, w.project.id, ...flags], {
     cwd: w.project.root, env: w.env, input: JSON.stringify(action), encoding: "utf8",
   });
   return { ...result, json: JSON.parse(result.stdout) };

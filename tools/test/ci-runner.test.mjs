@@ -1,4 +1,4 @@
-// ci-runner: ci.yml runs on the TrueNAS runner with a fork fallback (ADR-020); release.yml stays hosted.
+// The CI jobs run on GitHub-hosted Linux for both forks and same-repository work.
 // The first step of job `test` refuses uid 0 (ADR-020 D4); the tests pin its place and run its command.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -8,10 +8,10 @@ import { pathToFileURL } from "node:url";
 import { removeTree } from "../../shared/scripts/remove-tree.mjs";
 
 const read = (name) => fs.readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), "utf8");
-const EXPECTED =
-  "runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || fromJSON('[\"self-hosted\",\"linux\",\"truenas\"]') }}";
+const EXPECTED = "runs-on: ubuntu-latest";
 
-test("every job of ci.yml uses the self-hosted labels with the fork fallback", () => {
+test("every CI job runs on GitHub-hosted Linux", () => {
+  assert.equal(fs.existsSync(new URL("../../.github/workflows/live-kpi.yml", import.meta.url)), false);
   const ci = read("ci.yml");
   const runsOn = ci.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("runs-on:"));
   const jobs = ci.slice(ci.indexOf("\njobs:")).split("\n").filter((l) => /^ {2}[\w-]+:\s*$/.test(l)).length;
@@ -176,7 +176,7 @@ test("the first step of pr-title.yml is the uid guard, before the commit-lint st
 
 const ROOT = new URL("../../", import.meta.url);
 const HELPERS = new URL("../../shared/test/helpers.mjs", import.meta.url).href;
-const CONTRACT = "skills/openspec-orchestrate/test/openspec-contract.test.mjs";
+const CONTRACT = "skills/grandmaster/test/openspec-contract.test.mjs";
 const CONTRACT_NAMES = [
   "an empty change", "a proposal only", "proposal, specs and tasks without design",
   "all four files with mixed ticks", "rows in every list form and marker",
@@ -291,15 +291,12 @@ test("built plugin shards use the suite guard, pinned setup and isolated runner 
   const setup = (text) => text.split("    steps:\n")[1].split("      # Expected Linux skips")[0].trim();
   assert.match(setup(job), /setup-node/);
   assert.equal(setup(job), setup(testJob()));
-  assert.deepEqual([...job.matchAll(/- \{ plugin: ([\w-]+), shard: "([0-9/]+)" \}/g)].map(m => [m[1], m[2]]), [
-    ...[1, 2, 3, 4].map(i => ["10x-orchestrate", i + "/4"]),
-    ...[1, 2].map(i => ["openspec-orchestrate", i + "/2"]),
-  ]);
-  assert.match(installStep(), /^ {8}if: matrix\.plugin == 'openspec-orchestrate'$/m);
+  assert.match(job, /^ {8}shard: \[1, 2\]$/m);
+  assert.doesNotMatch(installStep(), /^ {8}if:/m);
   for (const line of [
-    'TMPDIR: ${{ runner.temp }}', 'PLUGIN: ${{ matrix.plugin }}', 'TEST_SHARD: ${{ matrix.shard }}',
+    'TMPDIR: ${{ runner.temp }}', 'TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}',
     'build="$(mktemp -d "$RUNNER_TEMP/plugins.XXXXXX")"',
     'node tools/build-plugins.mjs "$build" --with-tests',
-    'node --experimental-test-coverage tools/test-shards.mjs "$TEST_SHARD" --root "$build/plugins/$PLUGIN"',
+    'node --experimental-test-coverage tools/test-shards.mjs "$TEST_SHARD" --root "$build/plugins/grandmaster"',
   ]) assert.ok(job.includes(line), line);
 });

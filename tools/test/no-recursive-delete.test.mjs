@@ -383,10 +383,8 @@ test("guard: the rule stays where agents read it", () => {
   }
   const ban = top.findIndex((l) => l.includes("`rm -rf`"));
   assert.ok(ban < top.findIndex((l) => l.startsWith("RESULT:")), "rules come before the RESULT instructions");
-  const mv = fs.readFileSync(path.join(REPO, "skills/10x-orchestrate/prompts/manual-verify.md"), "utf8").split("\n");
-  assert.ok(mv.some((l) => l.includes("**GIVEN**") && l.includes("`mktemp -d`") && l.includes("`rmdir`") && l.includes("one by one")), "manual-verify rule");
   const skills = fs.globSync("skills/*/SKILL.md", { cwd: REPO });
-  assert.ok(skills.includes(path.join("skills", "10x-orchestrate", "SKILL.md")));
+  assert.ok(skills.includes(path.join("skills", "grandmaster", "SKILL.md")));
   for (const skill of skills) {
     const text = fs.readFileSync(path.join(REPO, skill), "utf8");
     assert.match(text, /`rmdir`/, skill);

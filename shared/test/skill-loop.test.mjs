@@ -10,7 +10,7 @@ import { chains } from "./chains.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 function skillText(chain, skill) {
-  const override = chain === "10x" ? process.env.SKILL_PATH : process.env.OPENSPEC_SKILL_PATH;
+  const override = process.env.OPENSPEC_SKILL_PATH;
   return fs.readFileSync(override || path.join(REPO_ROOT, "skills", skill, "SKILL.md"), "utf8");
 }
 
@@ -42,7 +42,7 @@ const PR_HEADING = "## Pull request (always)";
 // Written contracts only; live notification acceptance remains a Manual criterion.
 for (const { id: chain, skill } of chains) {
   const text = skillText(chain, skill);
-  const id = chain === "10x" ? "change-id" : "change-name";
+  const id = "change-name";
   const dispatch = text.slice(text.indexOf("  2. For `provider:"), text.indexOf("     For `provider:"));
   const rules = text.slice(text.indexOf(HEADING), text.indexOf("## PR comment")).split("\n").filter((l) => l.includes("**GIVEN**"));
   test(`${chain}: numbered description and archive override record separate retry invocations`, () => {
@@ -96,8 +96,8 @@ for (const { id: chain, skill } of chains) {
 
 for (const { id: chain, skill } of chains) {
   const source = skillText(chain, skill);
-  const id = chain === "10x" ? "change-id" : "change-name";
-  const selector = chain === "10x" ? "" : " --chain openspec";
+  const id = "change-name";
+  const selector = " --chain openspec";
   test(`${chain}: script invocations quote each script path`, () => {
     const commands = source.split("`").filter(span => /\bnode\b/.test(span));
     for (const name of ["ROUTER", "PR_COMMENT", "OPEN_PR"]) {
@@ -121,16 +121,16 @@ for (const { id: chain, skill } of chains) {
     const scripts = path.join(scratch, "plugin cache", "shared/scripts");
     const runRoot = path.join(scratch, "run root");
     fs.mkdirSync(scripts, { recursive: true });
-    fs.mkdirSync(path.join(skillsDir, `${chain}-orchestrate`), { recursive: true });
+    fs.mkdirSync(path.join(skillsDir, `grandmaster`), { recursive: true });
     fs.mkdirSync(runRoot);
-    const chainArgs = chain === "openspec" ? ["--chain", "openspec"] : [];
+    const chainArgs = ["--chain", "openspec"];
     const report = `openspec/changes/<${id}>/orchestrate/report.md`;
     const goal = "quote script paths";
     const commands = [
       ["ROUTER", "route.mjs", `init <${id}>${selector} --goal "<goal text>" --host <host> --pr-comment <true|false>`,
         ["init", "demo", ...chainArgs, "--goal", goal, "--host", "claude", "--pr-comment", "false"]],
-      ["PR_COMMENT", "pr-comment.mjs", chain === "openspec" ? `<${id}> --report "${report}"` : `<${id}>`,
-        chain === "openspec" ? ["demo", "--report", "openspec/changes/demo/orchestrate/report.md"] : ["demo"]],
+      ["PR_COMMENT", "pr-comment.mjs", `<${id}> --report "${report}"`,
+        ["demo", "--report", "openspec/changes/demo/orchestrate/report.md"]],
       ["OPEN_PR", "open-pr.mjs", `<${id}>${selector}`, ["demo", ...chainArgs]],
     ];
     const snippets = source.split("`");
@@ -152,7 +152,7 @@ for (const { id: chain, skill } of chains) {
       }
       const result = spawnSync("/bin/sh", ["-c", `${assignment}\n${command}`], {
         cwd: scratch, timeout: 5000, encoding: "utf8",
-        env: { PATH: path.dirname(process.execPath), RUN_ROOT: runRoot, CLAUDE_SKILL_DIR: path.join(skillsDir, `${chain}-orchestrate`) },
+        env: { PATH: path.dirname(process.execPath), RUN_ROOT: runRoot, CLAUDE_SKILL_DIR: path.join(skillsDir, `grandmaster`) },
       });
       assert.ifError(result.error);
       assert.equal(result.status, 0, result.stderr);
@@ -179,7 +179,7 @@ for (const { id: chain, skill } of chains) {
     assert.ok(followUp > probeAt && followUp < setup.indexOf("--cleanup"), "probe precedes init and source cleanup");
     const probe = setup.slice(probeAt, followUp);
     assert.match(probe, /before step 4 on the actual Claude host for fresh setup and resume, regardless of provider or isolation\. Codex skips it/);
-    const changeDir = chain === "10x" ? "context/changes/<change-id>" : "openspec/changes/<change-name>";
+    const changeDir = "openspec/changes/<change-name>";
     assert.ok(probe.includes("Resolve real paths and require `<run root>/" + changeDir + "` to be a directory strictly beneath the canonical run root"));
     assert.match(probe, /sole orchestration ownership after setup unlocks/);
     assert.match(probe, /inspect the run lock and its `\.takeover` guard read-only in the original TMPDIR/i);
@@ -270,15 +270,10 @@ for (const { id: chain, skill } of chains) {
     assert.ok(diagnostic.includes(`cd "<run root>" && node "$ROUTER" verify-archive <${id}>${selector}`));
     const early = start.slice(0, start.indexOf("\n3. "));
     assert.doesNotMatch(early, /verify-archive|changes\/.* is missing/);
-    if (chain === "10x") {
-      assert.ok(early.includes("10x toolkit"));
-      assert.ok(setup.includes("/10x-new <change-id>"));
-    } else {
-      assert.ok(early.includes("openspec/config.yaml"));
-      assert.ok(early.includes("command -v openspec"));
-      assert.ok(setup.includes("openspec new change <change-name>"));
-      assert.ok(setup.includes("`--store`"));
-    }
+    assert.ok(early.includes("openspec/config.yaml"));
+    assert.ok(early.includes("command -v openspec"));
+    assert.ok(setup.includes("openspec new change <change-name>"));
+    assert.ok(setup.includes("`--store`"));
   });
 }
 
@@ -378,27 +373,18 @@ for (const { id: chain, skill } of chains) {
     assert.ok(archive.includes("assumptions"));
     assert.ok(archive.includes("usage"));
     assert.match(archive, /On `archived: false`.*subagent's note/);
-    if (chain === "10x") {
-      const report = source.split("## Final report")[1].split("\n## ")[0];
-      for (const text of ["reason", "steps", "saved terminal action", "status", "manualPending", "manualUnproven",
-        "uncommittedTicks", "manualUnprovenWhy", "manualNotProved", "/10x-lesson", "Start step 3", "retained-path", "uncommitted-state", "side refs"]) assert.ok(report.includes(text), text);
-      assert.ok(done.includes('follow "Final report" using the done action and status output'));
-      assert.ok(archive.includes('Follow "Final report" using the archive action\'s `summary` and status output'));
-      assert.ok(archive.includes('Repeat the "Final report" checklist from the archive action\'s `summary`'));
-    } else {
-      const report = source.split("## Final report")[1].split("\n## ")[0];
-      for (const text of ["reason", "steps", "task counts", "report", "verify.md", "saved terminal action", "status", "Start step 3"]) assert.ok(report.includes(text), text);
-      assert.ok(done.includes('follow "Final report" using the done action and status output'));
-      assert.ok(archive.includes('Follow "Final report" using the archive action\'s `summary` and status output'));
-      assert.ok(archive.includes("summary.reason"));
-      assert.ok(archive.includes("archivedAs"));
-      assert.ok(archive.includes("archive_target_exists"));
-    }
+    const report = source.split("## Final report")[1].split("\n## ")[0];
+    for (const text of ["reason", "steps", "task counts", "report", "verify.md", "saved terminal action", "status", "Start step 3"]) assert.ok(report.includes(text), text);
+    assert.ok(done.includes('follow "Final report" using the done action and status output'));
+    assert.ok(archive.includes('Follow "Final report" using the archive action\'s `summary` and status output'));
+    assert.ok(archive.includes("summary.reason"));
+    assert.ok(archive.includes("archivedAs"));
+    assert.ok(archive.includes("archive_target_exists"));
   });
 }
 
 for (const { id: chain } of chains) {
-  const source = fs.readFileSync(path.join(REPO_ROOT, `skills/${chain}-orchestrate/SKILL.md`), "utf8");
+  const source = fs.readFileSync(path.join(REPO_ROOT, `skills/grandmaster/SKILL.md`), "utf8");
   const run = branch("run", source.split("\n"));
   const archive = branch("archive", source.split("\n"));
   const late = source.split("## Late usage (before every end)")[1].split("\n## ")[0];
@@ -436,7 +422,7 @@ for (const { id: chain } of chains) {
 
 for (const { id: chain } of chains) {
   test(`${chain}: unresolved native execution suspends before result intake and publication`, () => {
-    const source = fs.readFileSync(path.join(REPO_ROOT, `skills/${chain}-orchestrate/SKILL.md`), "utf8");
+    const source = fs.readFileSync(path.join(REPO_ROOT, `skills/grandmaster/SKILL.md`), "utf8");
     const stop = source.indexOf("Suspension STOP:");
     assert.ok(stop > 0 && stop < source.indexOf("- **`run`**"));
     for (const text of ["pending dispatch, saved prompt and existing result bytes", "read-only status",

@@ -24,7 +24,7 @@ export function runHooks(root, input, env) {
   });
 }
 
-export function fixture(chain = "10x", policy = {}, mode = {}, plugin) {
+export function fixture(chain = "openspec", policy = {}, mode = {}, plugin) {
   const p = chainFixture(chain).makeProject({ id: chainFixture(chain).DATED_CHANGE, policy });
   gitInit(p);
   commitFiles(p, ["README.md"]);
@@ -61,15 +61,8 @@ export function failingSigner(w) {
 export function archiveFixture(chain) {
   const w = fixture(chain);
   const { p } = w;
-  if (chain === "10x") {
-    chainFixture("10x").writePlan(p, chainFixture("10x").planText({ done: 1 }));
-    fs.writeFileSync(path.join(p.changeDir, "change.md"), "---\nchange_id: demo\nstatus: impl_reviewed\ncreated: 2026-01-01\n---\n");
-    chainFixture("10x").writeReview(p, "plan-review", { verdict: "SOUND" });
-    chainFixture("10x").writeReview(p, "impl-review", { verdict: "APPROVED" });
-  } else {
-    chainFixture("openspec").writeArtifacts(p, { proposal: true, design: true, specs: 1, tasks: { done: 1 }, verify: "Verdict: PASS\nCritical: 0\nWarnings: 0\n\n## Critical\n\n## Warnings\n" });
-  }
-  writeLog(p, [entry(1, chain === "10x" ? "implement" : "os-apply"), entry(2, chain === "10x" ? "impl-review" : "os-verify")]);
+  chainFixture("openspec").writeArtifacts(p, { proposal: true, design: true, specs: 1, tasks: { done: 1 }, verify: "Verdict: PASS\nCritical: 0\nWarnings: 0\n\n## Critical\n\n## Warnings\n" });
+  writeLog(p, [entry(1, "os-apply"), entry(2, "os-verify")]);
   writeMetaFile(p, { ...readMetaFile(p), archive: true });
   const archive = w.call(["next", p.id]).json;
   assert.equal(archive.action, "archive", JSON.stringify(archive));

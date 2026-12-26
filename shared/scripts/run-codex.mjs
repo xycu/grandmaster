@@ -1,5 +1,5 @@
 // Standalone execution boundary. Router state is read-only here, and no router command is imported.
-import { CHAIN_IDS, DEFAULT_CHAIN, loadChains } from "./chains.mjs";
+import { DEFAULT_CHAIN, loadChains } from "./chains.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -274,7 +274,7 @@ export async function runCodex(id, chain, action, { terminationGraceMs = 5000 } 
     child.stdin.end(input);
   });
   try {
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(id ?? "") || !CHAIN_IDS.includes(chain)) refuse("Invalid change ID or chain.");
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id ?? "") || chain !== DEFAULT_CHAIN) refuse("Invalid change ID or chain.");
     await loadChains(chain);
     lock = acquireRunLock(id, chain, refuse);
     const required = validateAction(action, id, chain, "openai");
@@ -490,7 +490,7 @@ process.on("uncaughtException", (error) => { writeSync(2, String(error?.stack ??
 async function main() {
   const [id, ...rest] = process.argv.slice(2);
   const flags = parseFlags(rest, ["chain"]);
-  if (flags._.length || Object.keys(flags).some((key) => !["_", "chain"].includes(key))) refuse("Usage: run-codex.mjs <id> [--chain 10x|openspec], with the router action on stdin.");
+  if (flags._.length || Object.keys(flags).some((key) => !["_", "chain"].includes(key))) refuse("Usage: run-codex.mjs <id> [--chain openspec], with the router action on stdin.");
   let input = "";
   process.stdin.setEncoding("utf8");
   for await (const chunk of process.stdin) {

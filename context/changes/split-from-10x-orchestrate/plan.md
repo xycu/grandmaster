@@ -223,9 +223,9 @@ Release Grandmaster alongside the old catalog before users retire the old OpenSp
 
 #### Automated
 
-- [ ] 1.1 Scratch router and setup tests prove default and explicit OpenSpec routing, unsupported selector refusal, explicit OpenSpec metadata, and OpenSpec propose/apply/verify/archive behavior.
-- [ ] 1.2 Compatibility fixtures prove 2.0.x OpenSpec state readability, local archive handling, foreign live refusal and archive-only coexistence, and shared setup and publication lock safety with inert local clients.
-- [ ] 1.3 Focused shared and skill tests prove the renamed skill, policy and prompt resolution, host agent and hook identity, guarded dispatch, and terminal handoff.
+- [x] 1.1 Scratch router and setup tests prove default and explicit OpenSpec routing, unsupported selector refusal, explicit OpenSpec metadata, and OpenSpec propose/apply/verify/archive behavior.
+- [x] 1.2 Compatibility fixtures prove 2.0.x OpenSpec state readability, local archive handling, foreign live refusal and archive-only coexistence, and shared setup and publication lock safety with inert local clients.
+- [x] 1.3 Focused shared and skill tests prove the renamed skill, policy and prompt resolution, host agent and hook identity, guarded dispatch, and terminal handoff.
 
 ### Phase 2: Package, CI and release
 

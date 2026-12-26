@@ -59,15 +59,17 @@ const required = [
 ];
 const representative = [
   "tools/test/commit-lint.test.mjs",
-  "skills/openspec-orchestrate/test/openspec-isolation.test.mjs",
+  "skills/grandmaster/test/openspec-isolation.test.mjs",
 ];
 const combined = [
   ...representative,
   "shared/test/isolation.test.mjs",
   "shared/test/open-pr.test.mjs",
   "shared/test/pr-comment.test.mjs",
-  ...["open-pr", "pr-comment", "provenance", "rule-levels", "agents"]
-    .map((name) => `skills/10x-orchestrate/test/${name}.test.mjs`),
+  "skills/grandmaster/test/rule-levels.test.mjs",
+  "shared/test/plugin-identity.test.mjs",
+  "shared/test/publication.test.mjs",
+  "shared/test/comments.test.mjs",
 ];
 
 for (const scenario of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "combined"]) {

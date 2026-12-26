@@ -20,7 +20,7 @@ const sources = fs.globSync(["shared/scripts/**/*.mjs", "skills/*/scripts/**/*.m
 test("scripts derive agent, command and session variable names from the plugin manifest", () => {
   for (const file of sources) {
     const source = fs.readFileSync(path.join(root, file), "utf8");
-    assert.doesNotMatch(source, /orchestrate:(?:step|score)\b|ORCHESTRATE_CLAUDE_/, file);
+    assert.doesNotMatch(source, /(?:orchestrate|grandmaster):(?:step|score)\b|(?:ORCHESTRATE|GRANDMASTER)_CLAUDE_/, file);
   }
 });
 
@@ -31,7 +31,7 @@ test("only the shared chain loader crosses the skill boundary", () => {
     const code = codeOnly(fs.readFileSync(absolute, "utf8"));
     const shared = file.startsWith("shared/");
     if (shared && file !== loader) {
-      for (const { skill } of CHAINS) {
+      for (const { skill } of CHAINS.filter(info => info.skill)) {
         assert.ok(!code.includes(skill), file + " names " + skill);
       }
     }
@@ -63,7 +63,7 @@ test("guard: router scripts never call gh and policy.json has no prComment key",
   // The standalone hook classifies literal gh commands. shared/test/step-guard.test.mjs pins its side-effect boundary.
   const excluded = ["pr-comment.mjs", "open-pr.mjs", "pr-common.mjs", "step-guard.mjs"];
   const scripts = sources.filter(file => !excluded.includes(path.basename(file)));
-  for (const file of ["shared/scripts/flow.mjs", "skills/10x-orchestrate/scripts/chain.mjs"]) assert.ok(scripts.includes(file), file);
+  for (const file of ["shared/scripts/flow.mjs", "skills/grandmaster/scripts/chain.mjs"]) assert.ok(scripts.includes(file), file);
   for (const file of scripts) {
     const source = fs.readFileSync(path.join(root, file), "utf8");
     assert.equal(/["'`]gh["'`]/.test(source), false, `${file} must not call gh`);
@@ -71,33 +71,15 @@ test("guard: router scripts never call gh and policy.json has no prComment key",
   assert.equal("prComment" in pluginPolicy(), false);
 });
 
-// A case that needs both skills belongs in tools/test/both-skills.test.mjs. The listed files only build a scratch rule
-// tree or check the text of a shared document, so they pass without the other skill.
-const namesOther = {
-  "10x-orchestrate": ["rule-levels.test.mjs", "skill-loop.test.mjs"],
-  "openspec-orchestrate": [],
-};
-test("the tests of one skill do not use the other skill", () => {
-  for (const { id, skill } of CHAINS) {
-    const sources = fs.globSync("skills/" + skill + "/test/**/*.mjs", { cwd: root });
-    assert.ok(sources.length > 0, skill);
-    for (const file of sources) {
-      const code = codeOnly(fs.readFileSync(path.join(root, file), "utf8"));
-      for (const other of CHAINS.filter((chain) => chain.id !== id)) {
-        assert.ok(!code.includes("chainFixture(\"" + other.id + "\")"), file + " uses the fixture of " + other.id);
-        assert.ok(namesOther[skill].includes(path.basename(file)) || !code.includes(other.skill), file + " names " + other.skill);
-      }
-    }
+test("the loader preserves ownership order but only loads OpenSpec", async () => {
+  assert.deepEqual(CHAINS.map(({ id }) => id), ["10x", "openspec"]);
+  assert.equal(chainInfo().skill, "grandmaster");
+  assert.equal(chainInfo("10x").skill, undefined);
+  for (const id of ["unknown", "10x"]) {
+    await assert.rejects(loadChains(id), /Only OpenSpec/);
+    assert.throws(() => chainModule(id), /not installed/);
   }
-});
-
-test("the loader rejects unknown names and both chain modules expose the same interface", async () => {
-  await assert.rejects(loadChains("unknown"), /Unknown chain unknown/);
   await loadChains();
-  const members = CHAINS.map(({ id }) => {
-    assert.equal(chainInfo(id).id, id);
-    return Object.keys(chainModule(id)).sort();
-  });
-  assert.equal(members.length, 2);
-  assert.deepEqual(members[0], members[1]);
+  assert.equal(chainModule(), chainModule("openspec"));
+  assert.equal(chainModule().ownsStep("os-apply"), true);
 });

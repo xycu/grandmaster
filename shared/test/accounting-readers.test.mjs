@@ -37,8 +37,7 @@ function acceptedReader(project, chain) {
   return fixture(readLogEntries(project).filter(row => row.result), { chain });
 }
 function planned(project, chain) {
-  if (chain === "openspec") chainFixture("openspec").writeArtifacts(project, { proposal: true, design: true, specs: 1, tasks: { open: 1 } });
-  else chainFixture("10x").freshPlan(project, chainFixture("10x").planText());
+  chainFixture(chain).writeArtifacts(project, { proposal: true, design: true, specs: 1, tasks: { open: 1 } });
 }
 for (const { id: chain } of chains) {
   for (const producer of ["codex", "claude"]) {
@@ -117,17 +116,14 @@ for (const { id: chain } of chains) {
   for (const enabled of [false, true]) {
     test(`${chain}: native capture ${enabled ? "on" : "off"} appears in the terminal report and status rebuild`, () => {
       const policy = { claudeCapture: { mode: "telemetry", require: false } };
-      const project = chain === "openspec"
-        ? chainFixture("openspec").makeProject({ proposal: true, specs: 1, tasks: { done: 1 }, policy })
-        : chainFixture("10x").makeProject({ plan: chainFixture("10x").planText({ done: 1 }), policy });
-      if (chain === "10x") chainFixture("10x").freshReview(project, "plan-review");
-      const step = chain === "openspec" ? "os-verify" : "impl-review";
+      const project = chainFixture("openspec").makeProject({ proposal: true, specs: 1, tasks: { done: 1 }, policy });
+      const step = "os-verify";
       const capture = enabled ? boundClaudeFixture({ project, chain, step }) : null;
       const env = { [claudeEnv.capture]: "", [claudeEnv.session]: "", ...capture?.env };
       const dispatch = run(project, ["init", project.id, "--goal", "fix typo", "--chain", chain], { env });
       const action = dispatch.json;
       assert.equal(action?.action, "run", dispatch.stdout + dispatch.stderr);
-      assert.equal(action.step, chain === "openspec" ? "os-verify" : "impl-review");
+      assert.equal(action.step, "os-verify");
       const router = { change: project.id, chain, n: action.n, step: action.step };
       const invocation = { host: "claude" };
       let accounting;
@@ -141,11 +137,7 @@ for (const { id: chain } of chains) {
         accounting = collectClaudeUsage({ router, invocation }, {});
         assert.equal(accounting.usageEvidence.reason, "capture-disabled");
       }
-      if (chain === "openspec") {
-        chainFixture("openspec").writeArtifacts(project, { verify: "Verdict: PASS\nCritical: 0\nWarnings: 0\n\n## Critical\n\n## Warnings\n" });
-      } else {
-        chainFixture("10x").freshReview(project, "impl-review", { verdict: "APPROVED" });
-      }
+      chainFixture("openspec").writeArtifacts(project, { verify: "Verdict: PASS\nCritical: 0\nWarnings: 0\n\n## Critical\n\n## Warnings\n" });
       writeResult(project, { status: "done", note: "reviewed" });
       const end = run(project, ["next", project.id, "--chain", chain], { env });
       assert.equal(end.json?.action, "done", end.stdout + end.stderr);

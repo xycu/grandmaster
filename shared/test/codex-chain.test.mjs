@@ -14,37 +14,30 @@ after(cleanupAll);
 const DEFAULT = JSON.parse(fs.readFileSync(new URL("../policy.json", import.meta.url), "utf8"));
 const PASS = "Verdict: PASS\nCritical: 0\nWarnings: 0\n\n## Critical\n\n## Warnings\n";
 const DONE = 'RESULT: {"status":"done","note":"matrix fixture"}';
-const changePrefix = (chain, id = "demo") => `${chain === "openspec" ? "openspec" : "context"}/changes/${id}`;
+const changePrefix = (chain, id = "demo") => `${"openspec"}/changes/${id}`;
 const gw = (project, args) => git(project, ["-C", project.root, ...args]);
 
 function projectFor(chain, policy, isolated = false, id = "demo") {
   const main = chainFixture(chain).makeProject({ id, policy });
-  if (chain === "10x") fs.writeFileSync(path.join(main.changeDir, "change.md"), "---\nchange_id: demo\nstatus: planned\ncreated: 2026-01-01\n---\n");
   gitInit(main);
-  git(main, ["add", "--", chain === "openspec" ? "openspec" : "context"]);
+  git(main, ["add", "--", "openspec"]);
   git(main, ["commit", "-m", "chore: initialize matrix fixture"]);
   if (!isolated) return main;
   const root = path.join(main.base, ".claude/worktrees/orchestrate-demo");
   git(main, ["worktree", "add", "-b", "orchestrate/demo", root]);
   const changeDir = path.join(root, changePrefix(chain));
-  return { ...main, root, changeDir, agentDir: path.join(changeDir, "orchestrate"), planFile: chain === "10x" ? path.join(changeDir, "plan.md") : null };
+  return { ...main, root, changeDir, agentDir: path.join(changeDir, "orchestrate"), planFile: null };
 }
 
 function artifacts(w) {
   const p = w.project;
   const step = w.action.step;
   let commitPaths;
-  if (step === "plan") chainFixture("10x").freshPlan(p, chainFixture("10x").planText({ files: ["**File**: `feature.mjs`"] }));
-  else if (step === "plan-review") chainFixture("10x").freshReview(p, "plan-review", { verdict: "SOUND" });
-  else if (step === "os-propose") chainFixture("openspec").writeArtifacts(p, { proposal: true, design: true, specs: 1, tasks: { open: 1 } });
-  else if (["implement", "os-apply"].includes(step)) {
+  if (step === "os-propose") chainFixture("openspec").writeArtifacts(p, { proposal: true, design: true, specs: 1, tasks: { open: 1 } });
+  else if (step === "os-apply") {
     fs.writeFileSync(path.join(p.root, "feature.mjs"), "export const ready = true;\n");
     commitPaths = ["feature.mjs"];
-    if (w.chain === "10x") chainFixture("10x").freshPlan(p, chainFixture("10x").planText({ done: 1, files: ["**File**: `feature.mjs`"] }));
-    else chainFixture("openspec").writeArtifacts(p, { tasks: { done: 1 } });
-  } else if (step === "impl-review") {
-    chainFixture("10x").freshReview(p, "impl-review", { verdict: "APPROVED" });
-    fs.writeFileSync(path.join(p.changeDir, "change.md"), "---\nchange_id: demo\nstatus: impl_reviewed\ncreated: 2026-01-01\n---\n");
+    chainFixture("openspec").writeArtifacts(p, { tasks: { done: 1 } });
   } else if (step === "os-verify") chainFixture("openspec").writeArtifacts(p, { verify: PASS });
   else assert.fail(`Unexpected matrix step ${step}`);
   return commitPaths;
@@ -128,7 +121,7 @@ for (const { id: chain } of chains) {
 
   test(`${chain}: OpenAI runner results drive completion, report, comparison and guarded archive`, () => {
     const policy = { ...PRESET, codex: { profile: null } };
-    const project = projectFor(chain, policy, false, chain === "openspec" ? chainFixture("openspec").DATED_CHANGE : "demo");
+    const project = projectFor(chain, policy, false, chainFixture("openspec").DATED_CHANGE);
     const w = codexFixture(chain, { project, policy, mode: { reply: DONE } });
     assert.equal(w.action.provider, "openai");
     finishRun(w);
@@ -140,7 +133,6 @@ for (const { id: chain } of chains) {
     assert.equal(denied.json.launched, false);
     const moved = path.join(project.root, w.action.archivePath);
     fs.mkdirSync(path.dirname(moved), { recursive: true });
-    if (chain === "10x") fs.writeFileSync(path.join(project.changeDir, "change.md"), "---\nchange_id: demo\nstatus: archived\ncreated: 2026-01-01\narchived_at: 2026-11-14\n---\n");
     setMode(w, { reply: DONE, moveFrom: project.changeDir, moveTo: moved,
       commitPaths: [changePrefix(chain, project.id), w.action.archivePath], commitMessage: "chore(archive): close demo" });
     const archived = execute(w);
@@ -154,13 +146,13 @@ for (const { id: chain } of chains) {
   });
 
   test(`${chain}: isolated mixed escalation preserves rollback and exact GPT neutral retry`, () => {
-    const cutoff = chain === "10x" ? 3 : 4;
+    const cutoff = 4;
     const ladder = DEFAULT.ladder.map((rung, i) => i < cutoff ? { ...rung, provider: "claude" } : PRESET.ladder[i]);
     const policy = { ladder, codex: { profile: null }, isolation: { require: true } };
     const project = projectFor(chain, policy, true);
-    writeMetaFile(project, { id: project.id, host: "claude", ...(chain === "openspec" ? { chain } : {}) });
+    writeMetaFile(project, { id: project.id, host: "claude", chain });
     const w = codexFixture(chain, { project, policy, host: "claude", mode: { reply: DONE } });
-    const implementation = chain === "10x" ? "implement" : "os-apply";
+    const implementation = "os-apply";
     for (let remaining = 6; w.action.step !== implementation && remaining > 0; remaining--) finishStep(w);
     assert.equal(w.action.step, implementation);
     assert.equal(w.action.provider, "claude");

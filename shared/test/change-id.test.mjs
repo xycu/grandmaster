@@ -20,7 +20,7 @@ function snapshot(root) {
 
 function legacyProject(chain) {
   const project = chainFixture(chain).makeProject({ id: "a".repeat(101) });
-  writeMetaFile(project, { id: project.id, goal: "fix typo", ...(chain === "openspec" ? { chain } : {}) });
+  writeMetaFile(project, { id: project.id, goal: "fix typo", chain });
   writeLog(project, [entry(1, chainFixture(chain).firstStep)]);
   return project;
 }
@@ -39,7 +39,7 @@ test("router and PR id patterns agree on grammar and length", () => {
 for (const { id: chain } of chains) {
   const make = chainFixture(chain).makeProject;
   const firstStep = chainFixture(chain).firstStep;
-  const chainFlags = [["--chain", chain], [`--chain=${chain}`], ...(chain === "10x" ? [[]] : [])];
+  const chainFlags = [["--chain", chain], [`--chain=${chain}`], []];
 
   test(`${chain}: init accepts valid ids through 100 characters`, () => {
     for (const id of ["a", "0", "a".repeat(99), "a".repeat(100), "1-" + "a".repeat(98)]) {
@@ -138,7 +138,7 @@ await import(${JSON.stringify(pathToFileURL(ROUTE).href)});
     const project = legacyProject(chain);
     const baseline = legacyProject(chain);
     for (const p of [project, baseline]) {
-      writeMetaFile(p, { id: p.id, goal: "fix typo", baseSha: "a".repeat(40), outcome: { action: "done" }, ...(chain === "openspec" ? { chain } : {}) });
+      writeMetaFile(p, { id: p.id, goal: "fix typo", baseSha: "a".repeat(40), outcome: { action: "done" }, chain });
       writeLog(p, [entry(1, firstStep, { usage: { totalTokens: 100 } })]);
     }
     const before = [snapshot(project.root), snapshot(baseline.root)];
@@ -158,7 +158,6 @@ await import(${JSON.stringify(pathToFileURL(ROUTE).href)});
     const archiveRoot = chainFixture(chain).archiveRoot;
     const archived = path.join(project.root, archiveRoot, `2026-01-01-${project.id}`);
     fs.mkdirSync(path.dirname(archived), { recursive: true });
-    if (chain === "10x") fs.writeFileSync(path.join(project.changeDir, "change.md"), `---\nchange_id: ${project.id}\nstatus: archived\narchived_at: 2026-01-01\n---\n`);
     fs.renameSync(project.changeDir, archived);
     const archivedBefore = snapshot(project.root);
     for (const flags of [[], ["--chain", chain]]) {

@@ -24,7 +24,7 @@ concurrency:
 jobs:
   title:
     name: Conventional PR title
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || fromJSON('["self-hosted","linux","truenas"]') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Refuse to run as root (ADR-020)

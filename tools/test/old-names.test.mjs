@@ -30,7 +30,6 @@ const PLACES = {
 
 // Single lines. Each text matches exactly one line of its file.
 const LINES = {
-  ".claude-plugin/marketplace.json": ['"agent-smith": "10x-orchestrate"'],
   "shared/scripts/chains.mjs": [
     "Version 1 called it agent-smith.",
     'OLD_STATE_DIR = "agent-smith"',
@@ -43,10 +42,7 @@ const LINES = {
   "shared/scripts/step-guard.mjs": ["(?:orchestrate|agent-smith)"],
   "shared/test/README.md": ["| `old-runs.test.mjs` |"],
   "shared/test/step-guard.test.mjs": ["git update-ref refs/agent-smith/run/failed-1 HEAD"],
-  // Published records and hashes depend on these two labels.
-  "tools/live-kpi-diagnostics.mjs": ['"agent-smith/live-kpi/diagnostics-v1"'],
-  "tools/live-kpi.mjs": ['"agent-smith/live-kpi/toolkit-v1\\0"'],
-  "tools/test/repository-files.test.mjs": ["marketplace.renames, {", "inside a directory `agent-smith`"],
+  "tools/test/repository-files.test.mjs": ["inside a directory `agent-smith`"],
 };
 
 // Only the upgrade section, and elsewhere a link to it or into an archive.

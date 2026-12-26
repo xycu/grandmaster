@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { CHAINS, DEFAULT_CHAIN, OLD_POLICY_FILE, OLD_POLICY_HALT, OLD_STATE_DIR, STATE_DIR, chainInfo, pluginPolicyFiles } from "./chains.mjs";
+import { CHAINS, LEGACY_CHAIN, OLD_POLICY_FILE, OLD_POLICY_HALT, OLD_STATE_DIR, STATE_DIR, chainInfo, pluginPolicyFiles } from "./chains.mjs";
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -20,6 +20,15 @@ function present(file) {
   }
 }
 
+// A sibling's live run reserves the name. An archived sibling has no claim on a new run.
+export const foreignRunFile = id => `${chainInfo(LEGACY_CHAIN).liveRoot}/${id}/${STATE_DIR}/meta.json`;
+
+export function foreignRunProblem(root, id) {
+  const file = foreignRunFile(id);
+  if (!present(path.join(root, file))) return null;
+  return `Change ${id} is a 10x run (${file} exists), so --chain openspec does not apply. Resume it with its original plugin. Nothing was written.`;
+}
+
 // Where version 1 kept the live state of a change, relative to the project root, for every chain.
 export const oldRunFiles = (id) => CHAINS.flatMap(({ liveRoot }) =>
   ["meta.json", "run.jsonl"].map((name) => `${liveRoot}/${id}/${OLD_STATE_DIR}/${name}`));
@@ -35,6 +44,7 @@ export function oldRunAt(root, id) {
 // The policy file of the selected chain under `root`, which may be absent. The file of version 1 stops the caller.
 export function projectPolicyFile(root, chain) {
   if (chain === undefined) throw new TypeError("projectPolicyFile needs a chain");
+  if (!chainInfo(chain).policyFile) throw new TypeError("Only OpenSpec has a project policy");
   if (present(path.join(root, OLD_POLICY_FILE))) throw new Error(OLD_POLICY_HALT);
   return path.join(root, chainInfo(chain).policyFile);
 }
@@ -137,7 +147,7 @@ export function readRunIdentity(changeDir) {
 }
 
 export function validateRunIdentity(meta, config, id, chain, branch, g) {
-  if (meta.isolated !== true || meta.id !== id || (meta.chain ?? DEFAULT_CHAIN) !== chain || typeof meta.branch !== "string") {
+  if (meta.isolated !== true || meta.id !== id || (meta.chain ?? LEGACY_CHAIN) !== chain || typeof meta.branch !== "string") {
     throw new Error(`Saved run identity does not match isolated ${chain} change ${id}; resume the original recorded run ${meta.branch ?? "(branch unavailable)"}`);
   }
   try { validateRunBranch(config, id, meta.branch, g, true); } catch (error) {

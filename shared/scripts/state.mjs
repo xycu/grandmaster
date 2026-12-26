@@ -1,4 +1,4 @@
-import { SHARED_DIR, DEFAULT_CHAIN, STATE_DIR, chainInfo, chainModule, installedChains, pluginPolicyFiles } from "./chains.mjs";
+import { SHARED_DIR, DEFAULT_CHAIN, LEGACY_CHAIN, STATE_DIR, chainInfo, chainModule, installedChains, pluginPolicyFiles } from "./chains.mjs";
 import fs from "node:fs";
 import { liveRunDirectory, lockRunDirectory } from "./run-lock.mjs";
 import { projectPolicyFile } from "./run-identity.mjs";
@@ -29,6 +29,8 @@ export function parseFlags(args, valueFlags = []) {
     const eq = arg.indexOf("=");
     const key = arg.startsWith("--") ? arg.slice(2, eq === -1 ? undefined : eq) : "";
     if (key === "" || key === "_") { rest.push(arg); continue; }
+    // A later --chain cannot mask an invalid or conflicting selector.
+    if (key === "chain" && Object.hasOwn(flags, key)) throw new Error("Invalid --chain: supply it only once.");
     if (eq !== -1) { flags[key] = arg.slice(eq + 1); continue; }
     const takes = args[i + 1] !== undefined && (valueFlags.includes(key) || !args[i + 1].startsWith("--"));
     flags[key] = takes ? args[++i] : true;
@@ -104,14 +106,14 @@ const providerForHost = (host) => host === "codex" ? "openai" : "claude";
 
 function assignedProvider(policy, meta, step, template) {
   if (meta.providerMode !== "split") return providerForHost(meta.providerMode);
-  const rules = policy.splitProviders[meta.chain ?? DEFAULT_CHAIN];
+  const rules = policy.splitProviders[meta.chain ?? LEGACY_CHAIN];
   const other = rules.otherSteps.includes(step) && rules.hostTemplates[template] !== step;
   const host = providerForHost(hostOf(meta));
   return other ? (host === "claude" ? "openai" : "claude") : host;
 }
 
 export function providersByStep(policy, meta) {
-  const chain = meta.chain ?? DEFAULT_CHAIN;
+  const chain = meta.chain ?? LEGACY_CHAIN;
   const rules = policy.splitProviders[chain];
   const entries = Object.keys(policy.steps).filter(chainModule(chain).ownsStep).map((s) => [s, s]);
   const legacy = [...new Set(policy.ladder.map(providerOf))];
@@ -140,7 +142,7 @@ export function stepPolicy(policy, meta, step, template = step) {
 
 export function selectionProblem(policy, meta, checkBounds = true) {
   const host = hostOf(meta);
-  const chain = meta.chain ?? DEFAULT_CHAIN;
+  const chain = meta.chain ?? LEGACY_CHAIN;
   if (meta.providerMode === undefined) return policyProblems(policy, true, chain) ?? hostProblem(policy, host, chain);
   if (!["claude", "codex", "split"].includes(meta.providerMode)) return "Invalid stored providerMode. Nothing was written.";
   if (!["claude", "codex"].includes(host)) return "Invalid stored host. Nothing was written.";
@@ -819,7 +821,7 @@ export function measureRisk(p, meta, log, policy) {
   }
   const planHits = [...planHitSet].sort();
   let diffHits = [];
-  const coded = log.some((e) => !e.skipped && (e.step === "implement" || e.step === "fix"));
+  const coded = log.some((e) => !e.skipped && e.step === "os-apply");
   if (coded && rev !== null && rev !== "HEAD" && set.source !== "unavailable") {
     const text = gitOut(["diff", "--name-only", "--relative", rev, "HEAD", "--"]);
     if (text !== null) {
@@ -833,12 +835,6 @@ export function measureRisk(p, meta, log, policy) {
     if (isObject(rule) && hits.length >= rule.minHot && levels.includes(rule.level)) level = level === null ? rule.level : maxLevel(levels, level, rule.level);
   }
   return { source: set.source, hot: [...set.hot].sort(), planPaths: checked.length, unclassified, planHits, diffHits: [...new Set(diffHits)].sort(), hits, level };
-}
-
-// Churn risk was measured: history was readable, the plan names at least one path and every named path was matched
-// against the hot set. The lean plan-review skip and the score down shift share this test so the two cannot drift.
-export function riskMeasured(risk) {
-  return isObject(risk) && risk.source !== "unavailable" && (risk.planPaths ?? 0) >= 1 && (risk.unclassified?.length ?? 0) === 0;
 }
 
 export function halt(reason) {

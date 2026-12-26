@@ -42,10 +42,9 @@ for (const fixture of chains) {
 
   function oldArchive() {
     const project = oldState(makeProject());
-    writeMetaFile(project, { id: project.id, goal: "old goal", host: "claude", providerMode: "claude", ...(chain === "10x" ? {} : { chain }) });
+    writeMetaFile(project, { id: project.id, goal: "old goal", host: "claude", providerMode: "claude", chain });
     writeLog(project, [entry(1, firstStep, { usage: { totalTokens: 600 } })]);
     fs.writeFileSync(path.join(project.agentDir, "report.md"), `# Run report: ${project.id}\n`);
-    if (chain === "10x") fs.writeFileSync(path.join(project.changeDir, "change.md"), "---\nstatus: archived\narchived_at: 2026-01-01\n---\n");
     const rel = `${archiveRoot}/2026-01-01-${project.id}`;
     fs.mkdirSync(path.join(project.root, archiveRoot), { recursive: true });
     fs.renameSync(project.changeDir, path.join(project.root, rel));
@@ -190,7 +189,7 @@ for (const fixture of chains) {
 
   test(`${chain}: a file in place of a folder of the other chain is no old run`, { skip }, () => {
     const p = setupFixture(chain);
-    fs.writeFileSync(path.join(p.root, chain === "10x" ? "openspec" : "context"), "");
+    fs.writeFileSync(path.join(p.root, "context"), "");
     assert.equal(oldRunAt(p.root, "demo"), null);
     success(p, "created");
   });
@@ -211,3 +210,35 @@ for (const fixture of chains) {
     assert.equal(res.json.action, "run", res.stdout);
   });
 }
+
+test("2.0.x OpenSpec status and comparison preserve the settled run from the old plugin", () => {
+  const p = chains[0].makeProject();
+  const provenance = { schemaVersion: 1, plugin: "2.0.1", sections: {}, flags: { chain: "openspec" } };
+  writeMetaFile(p, { id: p.id, chain: "openspec", host: "claude", providerMode: "claude", goal: "old goal",
+    provenance, outcome: { action: "done" } });
+  writeLog(p, [entry(1, "os-propose", { agent: "openspec-orchestrate:step", usage: { totalTokens: 600 } })]);
+  const snapshot = () => ["meta.json", "run.jsonl"].map(file => fs.readFileSync(path.join(p.agentDir, file)));
+  const before = snapshot();
+  for (const flags of [[], ["--chain", "openspec"]]) {
+    const status = run(p, ["status", p.id, ...flags]);
+    assert.equal(status.status, 0, status.stdout);
+    assert.equal(status.json.steps[0].step, "os-propose");
+    const compared = run(p, ["compare", p.id, "--baseline", p.agentDir, "--routed", p.agentDir, ...flags]);
+    assert.equal(compared.status, 0, compared.stdout);
+    assert.equal(compared.json.routed.tokens.total, 600);
+    assert.deepEqual(snapshot(), before);
+  }
+});
+
+test("a missing or foreign chain in local metadata never assumes OpenSpec ownership", () => {
+  for (const chain of [undefined, "10x"]) {
+    const p = chains[0].makeProject();
+    writeMetaFile(p, { id: p.id, chain });
+    for (const flags of [[], ["--chain", "openspec"]]) {
+      const result = run(p, ["init", p.id, "--goal", "old goal", ...flags]);
+      assert.equal(result.json.action, "halt", result.stdout);
+      assert.match(result.json.reason, /belongs to 10x/);
+      assert.equal(fs.existsSync(path.join(p.agentDir, "run.jsonl")), false);
+    }
+  }
+});

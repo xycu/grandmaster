@@ -98,7 +98,7 @@ export function commitFile(w, cwd, file, text, message) {
 
 // A repository with main pushed to the bare remote, origin/HEAD -> main, and a linked worktree on orchestrate/demo
 // branched from `from`. With start: true the worktree has the start commit of a run.
-export function world({ id = "demo", url = GH_URL, from = "main", feature = false, start = true, chain = "10x", withGh = true,
+export function world({ id = "demo", url = GH_URL, from = "main", feature = false, title = false, start = true, chain = "openspec", withGh = true,
   prefix = "orchestrate/", branch = `${prefix}${id}`, nest = null, identity = false, worktreeName = "wt", advanceBeforeFork = false } = {}) {
   const base = tmpDir("as-opr-");
   const w = { base, id, chain, branch, repo: path.join(base, "repo"), bare: path.join(base, "remote.git"), wt: path.join(base, worktreeName) };
@@ -125,10 +125,10 @@ export function world({ id = "demo", url = GH_URL, from = "main", feature = fals
   w.changeDir = changeDir;
   w.policyFile = chainFixture(chain).policyPath;
   fs.mkdirSync(path.join(changeDir, "orchestrate"), { recursive: true });
-  if (chain === "10x") fs.writeFileSync(path.join(changeDir, "change.md"), CHANGE_MD);
+  if (title) fs.writeFileSync(path.join(changeDir, "change.md"), CHANGE_MD);
   fs.writeFileSync(path.join(changeDir, "orchestrate", "report.md"), REPORT.replace("# Run report: demo", `# Run report: ${id}`));
   if (prefix !== "orchestrate/") writePolicy(w, { isolation: { require: true, branchPrefix: prefix } });
-  if (identity) fs.writeFileSync(path.join(changeDir, "orchestrate/meta.json"), JSON.stringify({ id, isolated: true, branch, ...(chain === "openspec" ? { chain } : {}) }));
+  if (identity) fs.writeFileSync(path.join(changeDir, "orchestrate/meta.json"), JSON.stringify({ id, isolated: true, branch, chain }));
   if (start) {
     g(w, w.wt, ["add", "-A"]);
     g(w, w.wt, ["commit", "-q", "-m", `chore(${id}): start run`]);

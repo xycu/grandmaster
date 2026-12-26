@@ -16,17 +16,6 @@ await loadChains();
 
 after(cleanupAll);
 
-// Step 1 done without a figure, step 2 pending. `chain` projects store their chain in meta.json.
-function running(over = {}) {
-  const project = chainFixture("10x").makeProject(over);
-  writeLog(project, [
-    entry(1, "plan"),
-    entry(2, "plan-review", { result: undefined, verified: undefined, ok: undefined, finishedAt: undefined, pendingPrompt: "the prompt" }),
-  ]);
-  writeMetaFile(project, { id: "demo", goal: "fix typo", rigor: { level: "standard" } });
-  return project;
-}
-
 // ---- 1.6 OpenSpec chain -----------------------------------------------------------------------
 
 function openspecRun(outcome = null) {
@@ -52,7 +41,7 @@ const WAITING_EVIDENCE = {
 };
 
 function treeProject(chain) {
-  const p = chain === "openspec" ? openspecRun() : running();
+  const p = openspecRun();
   const log = readLogEntries(p);
   log[0].usage = { durationMs: 45, toolUses: 7 };
   log[0].usageEvidence = WAITING_EVIDENCE;
@@ -86,8 +75,7 @@ for (const { id: chain } of chains) {
     meta.finished = false;
     Object.assign(capture.main[1].toolUseResult, { totalToolUseCount: 4, totalDurationMs: 50 });
     capture.write();
-    if (chain === "10x") chainFixture("10x").freshPlan(project, chainFixture("10x").planText());
-    else chainFixture("openspec").writeArtifacts(project, { proposal: true, specs: 1, tasks: { open: 1 } });
+    chainFixture("openspec").writeArtifacts(project, { proposal: true, specs: 1, tasks: { open: 1 } });
     writeResult(project, { status: "done", note: "finished" });
     const next = run(project, ["next", project.id, "--chain", chain, "--agent-id", "step-agent"], { env });
     assert.equal(next.json.action, "run", next.stdout);
@@ -115,7 +103,7 @@ for (const { id: chain } of chains) {
   });
 
   test(`${chain}: a delayed bound Claude export supplies the recorded step total only once`, () => {
-    const project = chain === "openspec" ? openspecRun() : running();
+    const project = openspecRun();
     const log = readLogEntries(project);
     const [first, pending] = log;
     const capture = boundClaudeFixture({ project, chain, n: first.n, step: first.step });
@@ -267,7 +255,7 @@ for (const { id: chain } of chains) {
     const payload = treePayload(p, chain);
     const before = snapshot(p.changeDir);
     for (const over of [
-      { change: "another" }, { chain: chain === "10x" ? "openspec" : "10x" },
+      { change: "another" }, { chain: "10x" },
       { n: 2 }, { step: "same description" },
       { usageEvidence: { ...TREE_EVIDENCE, invocation: { ...TREE_EVIDENCE.invocation, rootTurnId: "other-turn" } } },
       { usageEvidence: { ...TREE_EVIDENCE, schemaVersion: 2 } },
@@ -347,16 +335,9 @@ for (const { id: chain } of chains) {
     const res = usage(p, 1, ["--usage-file", link, "--chain", chain]);
     assert.equal(res.status, 1, res.stdout);
     assert.deepEqual(snapshot(p.changeDir), before);
-    if (chain === "10x") {
-      fs.writeFileSync(path.join(p.changeDir, "change.md"), "---\nchange_id: demo\nstatus: archived\n---\n");
-      const stamped = snapshot(p.changeDir);
-      assert.equal(usage(p, 1, ["--usage-file", file]).status, 1);
-      assert.deepEqual(snapshot(p.changeDir), stamped);
-    } else {
-      const target = chainFixture("openspec").moveToArchive(p);
-      const archived = snapshot(target);
-      assert.equal(usage(p, 1, ["--usage-file", file, "--chain", chain]).status, 1);
-      assert.deepEqual(snapshot(target), archived);
-    }
+    const target = chainFixture("openspec").moveToArchive(p);
+    const archived = snapshot(target);
+    assert.equal(usage(p, 1, ["--usage-file", file, "--chain", chain]).status, 1);
+    assert.deepEqual(snapshot(target), archived);
   });
 }

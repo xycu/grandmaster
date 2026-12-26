@@ -1,12 +1,12 @@
 // Shared pre-init setup. Router state and recovery remain owned by the router.
-import { chainInfo, CHAIN_IDS, DEFAULT_CHAIN, OLD_POLICY_FILE, OLD_POLICY_HALT, OLD_STATE_DIR, STATE_DIR, loadChains, oldRunHalt } from "./chains.mjs";
+import { chainInfo, CHAIN_IDS, DEFAULT_CHAIN, LEGACY_CHAIN, OLD_POLICY_FILE, OLD_POLICY_HALT, OLD_STATE_DIR, STATE_DIR, loadChains, oldRunHalt } from "./chains.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { ID_RE, firstLine, spawn, isEntryPoint } from "./pr-common.mjs";
 import { prepareProjectGates } from "./prepare-run-gates.mjs";
-import { readPolicyObject, readIsolationPolicy, isolationEnabled, integrationBranch, runBranch, runBranchName, validateRunBranch, oldRunAt, oldRunFiles, readRunIdentity, validateRunIdentity } from "./run-identity.mjs";
+import { foreignRunFile, foreignRunProblem, readPolicyObject, readIsolationPolicy, isolationEnabled, integrationBranch, runBranch, runBranchName, validateRunBranch, oldRunAt, oldRunFiles, readRunIdentity, validateRunIdentity } from "./run-identity.mjs";
 
-const USAGE = "Usage: prepare-run.mjs <id> [--chain 10x|openspec] [--cleanup]";
+const USAGE = "Usage: prepare-run.mjs <id> [--chain openspec] [--cleanup]";
 // The timeout regression test lowers the per-call limit to exercise subprocess termination quickly.
 const gitTimeoutOverride = Number(process.env.GIT_TIMEOUT_MS);
 const GIT_TIMEOUT_MS = Number.isSafeInteger(gitTimeoutOverride) && gitTimeoutOverride > 0 ? gitTimeoutOverride : 120000;
@@ -21,8 +21,8 @@ function parseArgs(args) {
   if (flags.length - rest.length > 1) throw new Error("--cleanup may appear only once");
   if (!ID_RE.test(id ?? "")) throw new Error("a valid change id is required");
   if (rest.length === 0) return { id, chain: DEFAULT_CHAIN, cleanup };
-  if (rest.length !== 2 || rest[0] !== "--chain" || !CHAIN_IDS.includes(rest[1])) {
-    throw new Error("expected only --chain 10x|openspec after the id");
+  if (rest.length !== 2 || rest[0] !== "--chain" || rest[1] !== DEFAULT_CHAIN) {
+    throw new Error("expected only --chain openspec after the id");
   }
   return { id, chain: rest[1], cleanup };
 }
@@ -138,7 +138,7 @@ function savedRunCandidates(opts, prefix, change, common, current) {
       || path.resolve(candidateCommon.stdout.trim()) !== path.resolve(common)
       || candidatePrefix.stdout.replace(/\n$/, "") !== prefix) continue;
     const meta = readRunIdentity(path.join(root, change));
-    if (!meta || meta.id !== opts.id || (meta.chain ?? DEFAULT_CHAIN) !== opts.chain) continue;
+    if (!meta || meta.id !== opts.id || (meta.chain ?? LEGACY_CHAIN) !== opts.chain) continue;
     candidates.push({ ...record, meta });
   }
   return candidates;
@@ -150,7 +150,9 @@ function refuseOldRun(id, place) {
 
 function refuseOldRunOnBranch(id, prefix, branch) {
   if (!branchExists(branch)) return;
-  const file = inTree(`refs/heads/${branch}`, ...oldRunFiles(id).map((name) => `${prefix}${name}`));
+  const foreign = prefix + foreignRunFile(id);
+  const file = inTree(`refs/heads/${branch}`, ...oldRunFiles(id).map((name) => prefix + name), foreign);
+  if (file === foreign) throw new Error("Branch " + branch + " holds a 10x run at " + file + ". Resume it with its original plugin.");
   refuseOldRun(id, file && `branch ${branch}, ${file}`);
 }
 
@@ -296,6 +298,7 @@ function readPending(file, { lockFree = false } = {}) {
     }
     const pending = JSON.parse(payload);
     if (!isObject(pending)) throw new Error(file + " must hold a JSON object");
+    if (!Object.hasOwn(pending, "chain")) pending.chain = LEGACY_CHAIN;
     if (typeof pending.root !== "string" || !path.isAbsolute(pending.root)
       || typeof pending.worktree !== "string" || !path.isAbsolute(pending.worktree)
       || typeof pending.prefix !== "string" || !CHAIN_IDS.includes(pending.chain)
@@ -356,6 +359,8 @@ function pendingOrigin(pending, file) {
 
 async function prepare(opts, result, signal) {
   refuseOldRun(opts.id, oldRunAt(result.root, opts.id));
+  const conflict = foreignRunProblem(result.root, opts.id);
+  if (conflict) throw new Error(conflict);
   const inside = git(["rev-parse", "--is-inside-work-tree"]);
   if (inside.missing || (inside.status === 128 && /not a git repository/i.test(inside.stderr))) {
     result.case = "opt-out";
@@ -394,7 +399,7 @@ async function prepare(opts, result, signal) {
   const change = `${chainInfo(opts.chain).liveRoot}/${opts.id}`;
   let invocation = readRunIdentity(path.join(result.root, change));
   if (invocation && !Object.hasOwn(invocation, "isolated") && !Object.hasOwn(invocation, "branch")
-    && invocation.id === opts.id && (invocation.chain ?? DEFAULT_CHAIN) === opts.chain) {
+    && invocation.id === opts.id && (invocation.chain ?? LEGACY_CHAIN) === opts.chain) {
     // Opt-out runs record id/chain without an isolated branch and retain the in-flight-main setup case.
     invocation = null;
   }
@@ -522,6 +527,8 @@ async function prepare(opts, result, signal) {
       }
     }
     const runRoot = inRun ? result.root : path.resolve(result.worktree, prefix);
+    const conflict = foreignRunProblem(runRoot, opts.id);
+    if (conflict) throw new Error(conflict);
     let initialized = false;
     if (pending) {
       validateWorktreePath(result.worktree, result.worktree, common, branch);
@@ -690,7 +697,7 @@ function cleanup(opts, result) {
     validateRunIdentity(meta, selectedConfig, opts.id, opts.chain, branch, git);
     const sha = meta.startCommit;
     if (meta.id !== opts.id || meta.isolated !== true || meta.branch !== branch
-      || (meta.chain ?? DEFAULT_CHAIN) !== opts.chain || meta.outcome?.action === "halt"
+      || (meta.chain ?? LEGACY_CHAIN) !== opts.chain || meta.outcome?.action === "halt"
       || typeof sha !== "string" || !/^[0-9a-f]{40,64}$/.test(sha)) {
       throw new Error("Cleanup needs a successful isolated init with a retained start commit");
     }

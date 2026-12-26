@@ -80,7 +80,7 @@ test("refuse a build with tests, an edited build and uncommitted source changes"
   assert.match(publish(1, withTests), /unchanged build/);
   const edited = scratch().root;
   buildPlugins(edited);
-  fs.appendFileSync(path.join(edited, "plugins/10x-orchestrate/shared/scripts/route.mjs"), "// edited\n");
+  fs.appendFileSync(path.join(edited, "plugins/grandmaster/shared/scripts/route.mjs"), "// edited\n");
   assert.match(publish(1, edited), /unchanged build/);
   fs.appendFileSync(path.join(project.root, "source"), "edited");
   assert.match(publish(1), /uncommitted changes/);
