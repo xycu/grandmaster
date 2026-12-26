@@ -1,6 +1,6 @@
 {
   "name": "grandmaster",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "description": "Run the OpenSpec pipeline by explicit command with a dedicated subagent and model and effort routing for each step.",
   "keywords": [
     "openspec",
