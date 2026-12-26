@@ -51,5 +51,21 @@
   "rigor": {
     "level": "thorough",
     "by": "hot paths .claude-plugin/marketplace.json, .claude-plugin/plugin.json, .codex-plugin/plugin.json +20"
+  },
+  "outcome": {
+    "action": "done",
+    "reason": "impl review NEEDS ATTENTION",
+    "manualPending": [
+      "2.4 After the delivery pull request is published, verify Grandmaster's hosted PR CI is green and its squash title carries the breaking marker.",
+      "2.5 Verify the first release PR proposes v3.0.0 with Grandmaster-only notes and valid links, then verify the approved release and matching plugins tree are published from xycu/grandmaster.",
+      "3.2 Install grandmaster@grandmaster from xycu/grandmaster in clean Claude Code and Codex profiles, discover the explicit skill on each host, and drive a small OpenSpec change through the released entry point.",
+      "3.3 Follow the documented 2.0.x handoff on both hosts and verify an existing completed OpenSpec run stays readable with its saved history and project policy, then verify rollback to the old plugin in a disposable profile."
+    ],
+    "manualNotProved": [
+      "2.4 After the delivery pull request is published, verify Grandmaster's hosted PR CI is green and its squash title carries the breaking marker. — not proved: the delivery pull request is not published: a read-only 'git ls-remote https://github.com/xycu/grandmaster.git' lists only 'HEAD' and 'refs/heads/main' (c6bc1b5), so there is no run branch, hosted PR",
+      "2.5 Verify the first release PR proposes v3.0.0 with Grandmaster-only notes and valid links, then verify the approved release and matching plugins tree are published from xycu/grandmaster. — not proved: no release exists: the same listing shows no tag and no 'plugins' branch; the first release PR needs the delivery PR merged and owner approval.",
+      "3.2 Install grandmaster@grandmaster from xycu/grandmaster in clean Claude Code and Codex profiles, discover the explicit skill on each host, and drive a small OpenSpec change through the released entry point. — not proved: 'grandmaster@grandmaster' is not released from xycu/grandmaster (no tag, no 'plugins' branch), so it cannot be installed in clean Claude Code and Codex profiles; a local build would not prove the rele",
+      "3.3 Follow the documented 2.0.x handoff on both hosts and verify an existing completed OpenSpec run stays readable with its saved history and project policy, then verify rollback to the old plugin in a disposable profile. — not proved: the documented 2.0.x handoff installs Grandmaster from the unreleased xycu/grandmaster catalog, so the handoff and rollback on both hosts cannot be followed; local compatibility tests do not prove the"
+    ]
   }
 }
