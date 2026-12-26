@@ -49,7 +49,7 @@
   },
   "startCommit": "f70905d1266ca9cb31f86aeaed9f1b3cb945cc55",
   "rigor": {
-    "level": "standard",
-    "by": "goal plain"
+    "level": "thorough",
+    "by": "hot paths .claude-plugin/marketplace.json, .claude-plugin/plugin.json, .codex-plugin/plugin.json +20"
   }
 }
