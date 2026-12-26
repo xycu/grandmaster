@@ -1,5 +1,17 @@
 # Foundation Docs
 
+Grandmaster keeps this folder for separately installed 10x development tooling. [Lessons](lessons.md) and its [development policy](orchestrate-policy.json) stay in use. Grandmaster reads its own project override from `openspec/orchestrate-policy.json`.
+
+The following records describe the [upstream project](https://github.com/xycu/10x-orchestrate) at the split. Preserve their original links and measurements.
+
+- [Product requirements](prd.md) and [roadmap](roadmap.md)
+- [Discovery notes](shape-notes.md)
+- [Health check](health-check.md) and [stack assessment](stack-assessment.md)
+
+For current behavior, see the [Grandmaster reference](../../docs/REFERENCE.md) and [split decision](../../docs/ADR/ADR-027-standalone-grandmaster.md).
+
+## Development conventions
+
 Cross-change living documents that span multiple changes. Each project picks which foundation docs it needs (e.g. product requirements, tech-stack, roadmap, glossary, test-stack). Foundation docs are owned by the skills that read and write them; this README describes the conventions that apply to all of them.
 
 ## Update convention

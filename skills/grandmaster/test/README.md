@@ -1,6 +1,6 @@
 # OpenSpec chain tests (ADR-013)
 
-Index of `skills/grandmaster/test/`. The tests drive the shared router of `shared/scripts/` through its CLI and use the helpers of `shared/test/`; run them with the whole suite: `node --test shared/test/*.test.mjs skills/grandmaster/test/*.test.mjs tools/test/*.test.mjs` (shell glob, Node 24 and later). The shared tests and helpers are indexed in [shared/test/README.md](../../../shared/test/README.md). A new test file gets its row here, not in `AGENTS.md`.
+Index of `skills/grandmaster/test/`. The tests drive the shared router of `shared/scripts/` through its CLI and use the helpers of `shared/test/`; run the covering files locally with `node --test skills/grandmaster/test/<name>.test.mjs` (Node 24 and later). The shared tests and helpers are indexed in [shared/test/README.md](../../../shared/test/README.md). A new test file gets its row here, not in `AGENTS.md`.
 
 | File | Scope |
 | --- | --- |
@@ -31,7 +31,7 @@ Index of `skills/grandmaster/test/`. The tests drive the shared router of `share
 
 CI installs this single pinned CLI as the approved CI-tool exception. A pin upgrade requires a deliberate commit and successful execution of every real contract fixture. Git availability failures also fail the suite when `CI` is nonempty.
 
-The expected non-root Linux CI skips are the following. The default is three with `gh` available and four with `gh` absent. A present `CLAUDE.md` reduces either count by one. Check identities and conditions together.
+The expected non-root Linux CI skips are the following. Check identities and conditions across the repository and built-plugin jobs.
 
 | Test identity | Condition |
 | --- | --- |
@@ -39,5 +39,6 @@ The expected non-root Linux CI skips are the following. The default is three wit
 | `live: the real comment projection is one parseable object per line across pages` | `GH_LIVE != 1` |
 | `CLAUDE.md has no @ imports` | `CLAUDE.md` is absent |
 | `real gh without a login is not authenticated` | `gh` is absent from `PATH` |
+| `codex execpolicy check agrees with the table when Codex is installed` | `codex` is absent from `PATH` |
 
-The first two and fourth tests live in `shared/test/comments.test.mjs`. The third lives in `tools/test/agents-md-no-imports.test.mjs`. Both permission checks in `shared/test/remove-tree.test.mjs` execute on the non-root Linux runner. Git-dependent checks and all OpenSpec contract fixtures execute in every successful CI run.
+The fifth test lives in `tools/test/codex-rules.test.mjs`. The first two and fourth tests live in `shared/test/comments.test.mjs`. The third lives in `tools/test/agents-md-no-imports.test.mjs`. Both permission checks in `shared/test/remove-tree.test.mjs` execute on the non-root Linux runner. Git-dependent checks and all OpenSpec contract fixtures execute in every successful CI run.

@@ -100,3 +100,14 @@ test("the guard finds an old name outside the upgrade section and a line entry t
   assert.deepEqual(upgradeProblems(text), [2, 7]);
   assert.deepEqual(lineProblems("a = 'agent-smith'\nb = 'AGENT_SMITH'", ["a =", "c ="]), { problems: [2], unused: ["c ="] });
 });
+
+test("active guides leave the former plugin name in the 2.0.x handoff and historical links", () => {
+  for (const file of [...UPGRADE, "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE",
+    "openspec/config.yaml", "shared/test/README.md", "tools/test/README.md", "skills/grandmaster/test/README.md"]) {
+    const text = read(file);
+    assert.doesNotMatch(text, /--chain 10x|10xDevs|live-kpi|self-hosted|TrueNAS/, file);
+    const current = text.replace(/^## Moving from OpenSpec 2\.0\.x\n[\s\S]*?(?=^## )/m, "")
+      .replace(/https:\/\/github\.com\/xycu\/10x-orchestrate\/(?:issues\/\d+|blob\/main\/context\/archive\/[^)\s]+)/g, "");
+    assert.doesNotMatch(current, /(?:10x|openspec)-orchestrate/, file);
+  }
+});

@@ -24,7 +24,7 @@ test("README records Claude Code invocation compatibility and acceptance limits"
   assert.ok(start >= 0, "invocation guidance exists");
   const guidance = readme.slice(start, readme.indexOf("\n## ", start));
   for (const text of [
-    "/10x-orchestrate", "/openspec-orchestrate",
+    "/grandmaster <change-name>", "/grandmaster:grandmaster <change-name>",
     "disable-model-invocation: true", "pipeline this change", "claude -p", "/loop",
     "plain text", "Skill tool", "current user message", "after prose",
     "background work", "idle ceiling", "historical", "unverified", "pending",
@@ -148,7 +148,7 @@ test("the advisor and contributor indexes point to the records", () => {
 });
 
 test("the README documents the init limits and PR comment flag", () => {
-  assert.match(readme, /For both (?:chains|the 10x and OpenSpec chains)/);
+  assert.match(readme, /OpenSpec change name/);
   assert.ok(readme.includes("1–100 characters"));
   assert.ok(readme.includes("lowercase letters, digits and hyphens, starting with a letter or digit"));
   assert.ok(readme.includes("--pr-comment"));
@@ -220,4 +220,104 @@ test("prTitleFor: the type list is the one of tools/commit-lint.mjs", () => {
   const src = fs.readFileSync(SCRIPT, "utf8");
   const list = /const TYPE_RANK = \[(.*)\];/.exec(src)[1].split(",").map((x) => x.trim().replaceAll('"', ""));
   assert.deepEqual([...list].sort(), [...TYPES].sort());
+});
+
+test("both guides document installation, OpenSpec setup and a reversible 2.0.x handoff", () => {
+  for (const file of ["README.md", "docs/REFERENCE.md"]) {
+    const guide = readRepo(file);
+    for (const command of [
+      "/plugin marketplace add xycu/grandmaster", "/plugin install grandmaster@grandmaster",
+      "codex plugin marketplace add xycu/grandmaster", "codex plugin add grandmaster@grandmaster",
+      "openspec config set profile custom", `openspec config set workflows '["propose","apply","verify"]'`,
+      "openspec init --tools claude,codex --profile custom",
+    ]) assert.ok(guide.split("\n").includes(command), file + " " + command);
+    for (const phrase of [
+      "/grandmaster <change-name>", "/grandmaster:grandmaster", "explicitly select `grandmaster`",
+      "OpenSpec 2.0.0", "openspec-verify-change", ".agents/skills/.openspec-target", ".claude/skills/",
+      "openspec new change", "openspec/orchestrate-policy.json",
+    ]) assert.ok(guide.includes(phrase), file + " " + phrase);
+    const handoff = guide.split("## Moving from OpenSpec 2.0.x\n")[1]?.split("\n## ")[0];
+    assert.ok(handoff, file);
+    for (const phrase of [
+      "local catalog", "installation scope", "restorable copy", "original installation", "guard revision",
+      "fresh session", "only the old OpenSpec plugin", "Keep the old catalog", "10x", "Rollback",
+      "status <change-name>", "verify-archive <change-name>", "chain: \"openspec\"", "grandmaster:step",
+      "@openspec-orchestrate/prompts/", "@grandmaster/prompts/", "No run conversion",
+    ]) assert.ok(handoff.includes(phrase), file + " " + phrase);
+  }
+});
+
+test("current contributor links and license identify Grandmaster and preserve attribution", () => {
+  const security = "https://github.com/xycu/grandmaster/blob/main/SECURITY.md";
+  for (const template of ["ISSUE_TEMPLATE/bug_report.yml", "ISSUE_TEMPLATE/config.yml",
+    "ISSUE_TEMPLATE/feature_request.yml", "pull_request_template.md"]) {
+    const text = readRepo(".github/" + template);
+    assert.ok(text.includes(security), template);
+    assert.doesNotMatch(text, /xycu\/10x-orchestrate/);
+  }
+  assert.ok(readRepo(".github/pull_request_template.md").includes("https://github.com/xycu/grandmaster/blob/main/CONTRIBUTING.md"));
+  assert.ok(readRepo("CONTRIBUTING.md").includes("https://github.com/xycu/grandmaster.git"));
+  assert.ok(readRepo("SECURITY.md").includes("docs/REFERENCE.md#step-safety-and-pre-publication-acceptance"));
+  assert.ok(readme.includes("https://github.com/xycu/grandmaster/releases"));
+  const license = readRepo("LICENSE");
+  assert.ok(license.includes("https://github.com/xycu/grandmaster/blob/main/CONTRIBUTING.md#contribution-permission"));
+  for (const text of [readme, license, readRepo("CONTRIBUTING.md")]) {
+    assert.ok(text.includes("Błażej Ksycki") && text.includes("CC BY-NC-ND 4.0"));
+  }
+});
+
+test("the project configuration and active specs describe Grandmaster", () => {
+  const config = readRepo("openspec/config.yaml");
+  assert.match(config, /^schema: spec-driven$/m);
+  assert.ok(config.trimEnd().split("\n").length < 40);
+  for (const part of ["Grandmaster", "skills/grandmaster/prompts/", "skills/grandmaster/test/",
+    "shared/test/", "tools/test/", "context/archive/", "no npm dependencies", "GIVEN/WHEN/THEN"]) {
+    assert.ok(config.includes(part), part);
+  }
+  assert.ok(readRepo("openspec/specs/openspec-project-config/spec.md").includes("Grandmaster"));
+  const spec = readRepo("openspec/specs/publication-report/spec.md");
+  assert.match(spec, /Grandmaster SHALL carry/);
+  const line = "Pull request: the final commit failed, <commitError>. Uncommitted files remain only in the run worktree <run root>";
+  assert.ok(spec.includes(line) && readRepo("skills/grandmaster/SKILL.md").includes(line));
+  for (const text of [config, spec]) assert.doesNotMatch(text, /both chains|10x|openspec-orchestrate/i);
+});
+
+test("the shipped reference preserves safety, routing, accounting and recovery guidance", () => {
+  const ref = readRepo("docs/REFERENCE.md");
+  for (const heading of ["Routing order", "Tiers, rigor and budget", "Step safety and pre-publication acceptance",
+    "Result-write recovery", "Observed token accounting", "Accounting activation and rollback",
+    "OpenSpec 2.0.0 setup and upgrade", "Run isolation", "Pull request (always)", "PR comment (opt-in)"]) {
+    assert.ok(ref.includes("## " + heading + "\n"), heading);
+  }
+  for (const phrase of ["grandmaster:step", "GRANDMASTER_CLAUDE_SESSION", "Codex loads no plugin hooks",
+    "refs/orchestrate/", "openspec/changes/<change-name>/orchestrate/", "orchestrate:pr-report",
+    "shared/rules/top.md", "git push", "never calls `gh`", "legacy 10x"]) assert.ok(ref.includes(phrase), phrase);
+});
+
+test("each local test appears exactly once in its own index", () => {
+  for (const dir of ["tools/test", "shared/test", "skills/grandmaster/test"]) {
+    const files = fs.readdirSync(path.join(REPO, dir)).filter(file => file.endsWith(".test.mjs")).sort();
+    const rows = [...readRepo(dir + "/README.md").matchAll(/^\| `([\w-]+\.test\.mjs)` \|/gm)];
+    assert.deepEqual(rows.map(match => match[1]).sort(), files, dir);
+  }
+});
+
+test("the split decision and indexes preserve upstream records and development tooling", () => {
+  const index = readRepo("docs/ADR/README.md");
+  const decision = "ADR-027-standalone-grandmaster.md";
+  assert.ok(index.includes("](" + decision + ")"));
+  const split = readRepo("docs/ADR/" + decision);
+  for (const id of ["ADR-008", "ADR-020", "ADR-025", "ADR-026"]) {
+    assert.ok(index.split("\n").some(line => line.includes("[" + id + "]") && line.includes("ADR-027")), id);
+    assert.ok(split.includes(id), id);
+  }
+  for (const part of ["c6bc1b55cf36787eeda72ba034fbeb24e8733f41", "v3.0.0", "GitHub-hosted Linux", "rollback"]) {
+    assert.ok(split.includes(part), part);
+  }
+  const foundation = readRepo("context/foundation/README.md");
+  for (const file of ["health-check.md", "prd.md", "roadmap.md", "shape-notes.md", "stack-assessment.md",
+    "lessons.md", "orchestrate-policy.json"]) {
+    assert.ok(foundation.includes("](" + file + ")") && readRepo("context/foundation/" + file).length, file);
+  }
+  assert.ok(foundation.includes("https://github.com/xycu/10x-orchestrate"));
 });

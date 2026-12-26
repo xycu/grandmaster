@@ -66,7 +66,13 @@ test("two release builds have identical files, each with its own skill and guard
       const readme = text(folder, "README.md");
       assert.ok(readme.includes("`/" + name + (" <change-name>")));
       assert.ok(readme.includes(name + "@" + market.name));
-      assert.doesNotMatch(readme, /Preview/);
+      for (const phrase of [
+        "/plugin marketplace add xycu/grandmaster", "/plugin install grandmaster@grandmaster",
+        "codex plugin marketplace add xycu/grandmaster", "codex plugin add grandmaster@grandmaster",
+        "/grandmaster:grandmaster", "explicitly select `grandmaster`", "OpenSpec 2.0.0",
+        "https://github.com/xycu/grandmaster#moving-from-openspec-20x", "original plugin", "rollback",
+      ]) assert.ok(readme.includes(phrase), phrase);
+      assert.doesNotMatch(readme, /Preview|(?:10x|openspec)-orchestrate/);
     }
   }
 });

@@ -25,10 +25,10 @@ Add the quoted repository-relative path as a key in `tools/test-durations.json` 
 | --- | --- |
 | `agents-md-no-imports.test.mjs` | `AGENTS.md`, and `CLAUDE.md` when present, has no `@path` import outside a code span |
 | `both-skills.test.mjs` | Grandmaster prompt and policy isolation, rule provenance, unsupported selectors, damaged state and sibling archives |
-| `build-plugins.test.mjs` | Reproducible marketplace builds, plugin identities, test inclusion and rejection of invalid output |
+| `build-plugins.test.mjs` | Reproducible marketplace builds, generated installation and migration guidance, plugin identities, test inclusion and rejection of invalid output |
 | `codex-rules.test.mjs` | `.codex/rules/project.rules` refuses `git push` and every `gh` form by a table checked with an in-test prefix evaluator and, when Codex is installed, with `codex execpolicy check`; no `gh` or `git push` allow remains |
 | `publish-plugins.test.mjs` | Exact tags in the source checkout for first publication and retries, version checks and competing updates against a local bare remote |
-| `repository-files.test.mjs` | Repository checks moved from skill tests, covering ADRs, project settings, contributor and user guides, marketplace metadata and commit lint |
+| `repository-files.test.mjs` | Grandmaster install, handoff, active config and specs, canonical links, indexes, safety, ADRs, settings, marketplace metadata and commit lint |
 | `no-recursive-delete.test.mjs` | The repository ban on recursive or forced directory removal and the always-true cleanup rules |
 | `rule-files.test.mjs` | Rule forms and placeholder validation for Grandmaster and shared resources |
 | `old-names.test.mjs` | The names of version 1 appear only in the listed places, each with a reason; an entry that no longer matches fails (ADR-026, Amendment 4) |

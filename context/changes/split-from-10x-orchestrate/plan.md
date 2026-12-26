@@ -231,9 +231,9 @@ Release Grandmaster alongside the old catalog before users retire the old OpenSp
 
 #### Automated
 
-- [x] 2.1 The local build and version guards prove one Grandmaster package and catalog entry, matching manifests, host-specific hook behavior, regular-file runtime assets, and absence of 10x runtime assets and release test files.
-- [x] 2.2 Workflow and shard guards prove hosted CI, complete test discovery, pinned OpenSpec contract setup, title lint, action pins, and release gating on a successful current main push.
-- [x] 2.3 Local release checks prove the standalone bootstrap boundary and four-field update configuration, and a disposable bare origin proves tagged first publication, idempotent retry, and rejection of changed or older builds.
+- [x] 2.1 The local build and version guards prove one Grandmaster package and catalog entry, matching manifests, host-specific hook behavior, regular-file runtime assets, and absence of 10x runtime assets and release test files. — 74d8d72
+- [x] 2.2 Workflow and shard guards prove hosted CI, complete test discovery, pinned OpenSpec contract setup, title lint, action pins, and release gating on a successful current main push. — 74d8d72
+- [x] 2.3 Local release checks prove the standalone bootstrap boundary and four-field update configuration, and a disposable bare origin proves tagged first publication, idempotent retry, and rejection of changed or older builds. — 74d8d72
 
 #### Manual
 
@@ -244,7 +244,7 @@ Release Grandmaster alongside the old catalog before users retire the old OpenSp
 
 #### Automated
 
-- [ ] 3.1 Repository and documentation guards prove current install examples, canonical project URLs, active OpenSpec config and specs, test indexes, and safety guidance agree with the standalone package while historical records remain intact.
+- [x] 3.1 Repository and documentation guards prove current install examples, canonical project URLs, active OpenSpec config and specs, test indexes, and safety guidance agree with the standalone package while historical records remain intact.
 
 #### Manual
 
