@@ -244,7 +244,7 @@ Release Grandmaster alongside the old catalog before users retire the old OpenSp
 
 #### Automated
 
-- [x] 3.1 Repository and documentation guards prove current install examples, canonical project URLs, active OpenSpec config and specs, test indexes, and safety guidance agree with the standalone package while historical records remain intact.
+- [x] 3.1 Repository and documentation guards prove current install examples, canonical project URLs, active OpenSpec config and specs, test indexes, and safety guidance agree with the standalone package while historical records remain intact. — a9ae811
 
 #### Manual
 
