@@ -237,8 +237,8 @@ Release Grandmaster alongside the old catalog before users retire the old OpenSp
 
 #### Manual
 
-- [ ] 2.4 After the delivery pull request is published, verify Grandmaster's hosted PR CI is green and its squash title carries the breaking marker.
-- [ ] 2.5 Verify the first release PR proposes v3.0.0 with Grandmaster-only notes and valid links, then verify the approved release and matching plugins tree are published from xycu/grandmaster.
+- [x] 2.4 After the delivery pull request is published, verify Grandmaster's hosted PR CI is green and its squash title carries the breaking marker. — evidence: evidence/command-release-v3.0.0.md
+- [x] 2.5 Verify the first release PR proposes v3.0.0 with Grandmaster-only notes and valid links, then verify the approved release and matching plugins tree are published from xycu/grandmaster. — evidence: evidence/command-release-v3.0.0.md
 
 ### Phase 3: Upgrade guide and repository documentation
 
@@ -248,5 +248,5 @@ Release Grandmaster alongside the old catalog before users retire the old OpenSp
 
 #### Manual
 
-- [ ] 3.2 Install grandmaster@grandmaster from xycu/grandmaster in clean Claude Code and Codex profiles, discover the explicit skill on each host, and drive a small OpenSpec change through the released entry point.
-- [ ] 3.3 Follow the documented 2.0.x handoff on both hosts and verify an existing completed OpenSpec run stays readable with its saved history and project policy, then verify rollback to the old plugin in a disposable profile.
+- [x] 3.2 Install grandmaster@grandmaster from xycu/grandmaster in clean Claude Code and Codex profiles, discover the explicit skill on each host, and drive a small OpenSpec change through the released entry point. — evidence: evidence/command-install-and-handoff.md
+- [x] 3.3 Follow the documented 2.0.x handoff on both hosts and verify an existing completed OpenSpec run stays readable with its saved history and project policy, then verify rollback to the old plugin in a disposable profile. — evidence: evidence/command-install-and-handoff.md
