@@ -223,17 +223,17 @@ Release Grandmaster alongside the old catalog before users retire the old OpenSp
 
 #### Automated
 
-- [x] 1.1 Scratch router and setup tests prove default and explicit OpenSpec routing, unsupported selector refusal, explicit OpenSpec metadata, and OpenSpec propose/apply/verify/archive behavior. — f8009b0
-- [x] 1.2 Compatibility fixtures prove 2.0.x OpenSpec state readability, local archive handling, foreign live refusal and archive-only coexistence, and shared setup and publication lock safety with inert local clients. — f8009b0
-- [x] 1.3 Focused shared and skill tests prove the renamed skill, policy and prompt resolution, host agent and hook identity, guarded dispatch, and terminal handoff. — f8009b0
+- [x] 1.1 Scratch router and setup tests prove default and explicit OpenSpec routing, unsupported selector refusal, explicit OpenSpec metadata, and OpenSpec propose/apply/verify/archive behavior. — bee0c72
+- [x] 1.2 Compatibility fixtures prove 2.0.x OpenSpec state readability, local archive handling, foreign live refusal and archive-only coexistence, and shared setup and publication lock safety with inert local clients. — bee0c72
+- [x] 1.3 Focused shared and skill tests prove the renamed skill, policy and prompt resolution, host agent and hook identity, guarded dispatch, and terminal handoff. — bee0c72
 
 ### Phase 2: Package, CI and release
 
 #### Automated
 
-- [x] 2.1 The local build and version guards prove one Grandmaster package and catalog entry, matching manifests, host-specific hook behavior, regular-file runtime assets, and absence of 10x runtime assets and release test files. — 74d8d72
-- [x] 2.2 Workflow and shard guards prove hosted CI, complete test discovery, pinned OpenSpec contract setup, title lint, action pins, and release gating on a successful current main push. — 74d8d72
-- [x] 2.3 Local release checks prove the standalone bootstrap boundary and four-field update configuration, and a disposable bare origin proves tagged first publication, idempotent retry, and rejection of changed or older builds. — 74d8d72
+- [x] 2.1 The local build and version guards prove one Grandmaster package and catalog entry, matching manifests, host-specific hook behavior, regular-file runtime assets, and absence of 10x runtime assets and release test files. — bee0c72
+- [x] 2.2 Workflow and shard guards prove hosted CI, complete test discovery, pinned OpenSpec contract setup, title lint, action pins, and release gating on a successful current main push. — bee0c72
+- [x] 2.3 Local release checks prove the standalone bootstrap boundary and four-field update configuration, and a disposable bare origin proves tagged first publication, idempotent retry, and rejection of changed or older builds. — bee0c72
 
 #### Manual
 
@@ -244,7 +244,7 @@ Release Grandmaster alongside the old catalog before users retire the old OpenSp
 
 #### Automated
 
-- [x] 3.1 Repository and documentation guards prove current install examples, canonical project URLs, active OpenSpec config and specs, test indexes, and safety guidance agree with the standalone package while historical records remain intact. — a9ae811
+- [x] 3.1 Repository and documentation guards prove current install examples, canonical project URLs, active OpenSpec config and specs, test indexes, and safety guidance agree with the standalone package while historical records remain intact. — bee0c72
 
 #### Manual
 
