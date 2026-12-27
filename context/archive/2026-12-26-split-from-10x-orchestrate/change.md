@@ -1,10 +1,10 @@
 ---
 change_id: split-from-10x-orchestrate
 title: Turn the copied source into the standalone grandmaster plugin
-status: impl_reviewed
+status: archived
 created: 2026-12-26
 updated: 2026-12-27
-archived_at: null
+archived_at: 2026-12-27T00:52:33Z
 ---
 
 ## Notes
