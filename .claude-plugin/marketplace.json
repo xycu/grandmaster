@@ -1,0 +1,17 @@
+{
+  "name": "grandmaster",
+  "owner": {
+    "name": "xycu"
+  },
+  "metadata": {
+    "description": "Run the OpenSpec pipeline by explicit command with a dedicated subagent and model and effort routing for each step.",
+    "version": "3.0.0"
+  },
+  "plugins": [
+    {
+      "name": "grandmaster",
+      "description": "Run the OpenSpec pipeline by explicit command with a dedicated subagent and model and effort routing for each step.",
+      "source": "./plugins/grandmaster"
+    }
+  ]
+}

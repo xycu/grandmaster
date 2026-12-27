@@ -1,0 +1,16 @@
+{
+  "name": "grandmaster",
+  "version": "3.0.0",
+  "description": "Run the OpenSpec pipeline by explicit command with a dedicated subagent and model and effort routing for each step.",
+  "keywords": [
+    "openspec",
+    "orchestration",
+    "subagents",
+    "model-routing"
+  ],
+  "skills": "./skills/",
+  "hooks": {},
+  "interface": {
+    "displayName": "Grandmaster"
+  }
+}

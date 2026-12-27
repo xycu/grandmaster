@@ -1,0 +1,87 @@
+{
+  "ladder": [
+    { "model": "haiku",  "effort": "low" },
+    { "model": "sonnet", "effort": "low" },
+    { "model": "sonnet", "effort": "medium" },
+    { "model": "sonnet", "effort": "high" },
+    { "model": "opus",   "effort": "medium" },
+    { "model": "opus",   "effort": "high" },
+    { "model": "opus",   "effort": "xhigh" },
+    { "model": "opus",   "effort": "max" }
+  ],
+  "codex": { "profile": null, "permissions": null },
+  "complexity": {
+    "firstPlan": {
+      "maxWords": 25,
+      "hardKeywords": ["refactor", "migrat", "rewrit", "redesign", "architectur", "securit", "authenticat", "schema"]
+    }
+  },
+  "escalation": {
+    "perFailure": 1,
+    "maxAttemptsPerStep": 3,
+    "firstAttempt": { "drop": 1, "fromRungs": [{ "model": "opus", "effort": "medium" }], "templates": [] }
+  },
+  "rigor": {
+    "levels": ["lean", "standard", "thorough"],
+    "fromGoal": { "short": "lean", "plain": "standard", "hard": "standard" },
+    "fromFailures": [{ "minFailed": 1, "level": "standard" }, { "minFailed": 3, "level": "thorough" }],
+    "budgetDelta": { "lean": -2, "standard": 5, "thorough": 10 },
+    "effortOrder": ["low", "medium", "high", "xhigh", "max"],
+    "minEffort": { "lean": "medium", "standard": "high", "thorough": "high" },
+    "tierOffset": {}
+  },
+  "risk": {
+    "churn": {
+      "since": "90.days",
+      "maxCommits": 500,
+      "minCommitsInWindow": 10,
+      "exclude": ["context/**", "docs/**", "**/*.lock", "package-lock.json", "pnpm-lock.yaml", "assets/**", "**/*.md"],
+      "hotPercentile": 80,
+      "hotMinCommits": 3
+    },
+    "raise": [{ "minHot": 1, "level": "standard" }, { "minHot": 3, "level": "thorough" }]
+  },
+  "limits": {
+    "maxTotalSteps": 14,
+    "maxFixLoops": 2,
+    "maxNeutralRetries": 2
+  },
+  "compare": {
+    "targetDropPercent": null
+  },
+  "prices": null,
+  "coAuthor": { "name": "Orchestrate", "email": "orchestrate@ksycki.pl" },
+  "provenance": {
+    "ignore": ["compare", "provenance", "prices", "coAuthor"],
+    "expected": { "pinned": ["ladder", "rigor", "score"], "unpinned": ["score"] }
+  },
+  "agents": {
+    "restricted": false,
+    "steps": {}
+  },
+  "advisor": {
+    "enabled": false,
+    "templates": []
+  },
+  "archive": {
+    "commitMessage": "chore({id}): commit change folder before archive",
+    "usageMessage": "chore({id}): add late usage figure of step {n}",
+    "gitTimeoutMs": 120000
+  },
+  "claudeCapture": { "mode": "transcript", "require": true },
+  "isolation": {
+    "require": true,
+    "defaultBranches": ["main", "master"],
+    "branchPrefix": "orchestrate/",
+    "integrationBranch": null,
+    "gitTimeoutMs": 120000,
+    "commit": { "message": "chore({id}): step {n} {step}", "startMessage": "chore({id}): start run" },
+    "rollback": { "ref": "refs/orchestrate/{id}/{run}/failed-{n}" }
+  },
+  "prompts": {
+    "byFile": false,
+    "suffix": "Default rules for every step. A rule earlier in this prompt may change them.\nCommit only where the skill or a rule of this prompt tells you to.\n- **GIVEN** the skill would ask the user a question **WHEN** you have no human to answer **THEN** you **MUST** decide from researched best practice (codebase conventions, project docs, `lessons.md`, authoritative sources), cite the evidence, and list the decision as an assumption.\n- **GIVEN** no evidence-backed answer exists **WHEN** you would have to guess **THEN** you **MUST** report status `blocked` with `signals.needsHuman` and the reason.\n- **GIVEN** the change is riskier than the goal or plan suggested **WHEN** you write the RESULT line **THEN** you **MAY** add `signals.rigor` set to `standard` or `thorough`.",
+    "advisor": "@prompts/advisor.md",
+    "worktree": "@prompts/worktree.md"
+  }
+}
